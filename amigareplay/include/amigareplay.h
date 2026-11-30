@@ -1,5 +1,6 @@
 /*
- * AmigaReplay: one API for all the replayers here (TFMXreplay, SoundMonReplay and HippelReplay). It finds out
+ * AmigaReplay: one API for all the replayers here (TFMXreplay, SoundMonReplay, HippelReplay and
+ * MedleyReplay). It finds out
  * what kind of song it's given and plays it with the right one.
  *
  * Copyright (c) 2026 James Chapman. MIT licence: see LICENSE.
@@ -126,6 +127,8 @@ AMIGAREPLAY_API void amigareplay_default_settings(amigareplay_settings *settings
  *   tfmx.mix_setting auto (default), 8 to 22: the quality of 7-voice songs' software mix (about 16 kHz x setting / 18)
  *   hippel.replayer  auto (default), older, newer, 2708, coso: the replayer's rules. 7-voice songs always use
  *                    coso
+ *   medley.seed      0 (default) to 65535: where the random choices start, in songs that make them (bird and
+ *                    forest sounds). The same seed plays the same each time
  */
 
 /* An option and its value, for amigareplay_open. */
@@ -221,10 +224,12 @@ AMIGAREPLAY_API void amigareplay_close(amigareplay_module *module);
 /*
  * Information by name:
  *
- *   format   the kind of song: "tfmx", "soundmon" or "hippel"
- *   type     the same for display, with its version: "TFMX Pro", "BP SoundMon 2 (V.2)", "Hippel 7V COSO"
+ *   format   the kind of song: "tfmx", "soundmon", "hippel" or "medley"
+ *   type     the same for display, with its version: "TFMX Pro", "BP SoundMon 2 (V.2)", "Hippel 7V COSO", "Medley",
+ *            "Future Player" (Medley's compiled form: format "medley")
  *   title    the song's title, from inside the file
- *   message  text in the file: TFMX songs' text block, lines separated by "\n"
+ *   artist   the composer, from inside the file (Future Player)
+ *   message  text in the file: TFMX songs' text block, Future Player files' credits; lines separated by "\n"
  *
  * "" if the song doesn't have it, or for an unknown name.
  */
@@ -263,6 +268,7 @@ typedef struct amigareplay_subsong_info {
 	                       loop_count and fade_seconds say */
 	int audible;        /* 0 if it plays nothing but silence */
 	int repeat_of;      /* the index of a subsong that plays this one's music too, or -1 */
+	const char *name;   /* the subsong's own name, as the song stores it: Medley songs have them. "" for none */
 } amigareplay_subsong_info;
 
 /* Fills info for a subsong. Returns 0 on success. */

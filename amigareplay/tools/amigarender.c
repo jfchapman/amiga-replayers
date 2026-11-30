@@ -139,10 +139,10 @@ static int render_wav(amigareplay_module *module, const char *path, int rate, do
 }
 
 static void print_info(amigareplay_module *module) {
-	static const char *const names[] = {"format", "type", "title"};
+	static const char *const names[] = {"format", "type", "title", "artist"};
 	const char *text;
 	int i;
-	for (i = 0; i < 3; i++) {
+	for (i = 0; i < 4; i++) {
 		text = amigareplay_get_metadata(module, names[i]);
 		if (*text)
 			printf("%s:%*s%s\n", names[i], 9 - (int)strlen(names[i]), "", text);
@@ -161,6 +161,8 @@ static void print_info(amigareplay_module *module) {
 		amigareplay_get_subsong_info(module, i, &s);
 		d = s.duration;
 		printf("  %2d: song %2d, ", i, s.number);
+		if (*s.name)
+			printf("\"%s\", ", s.name);
 		if (d < 0) {
 			printf("no end found\n");
 			continue;

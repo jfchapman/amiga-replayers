@@ -12,21 +12,23 @@ CXXFLAGS ?= -O2 -Wall -Wextra
 CXXFLAGS += -std=c++17
 CFLAGS += -std=c99
 AR ?= ar
-INCLUDES = -Icommon -Itfmxreplay/include -Isoundmonreplay/include -Ihippelreplay/include -Iamigareplay/include
+INCLUDES = -Icommon -Itfmxreplay/include -Isoundmonreplay/include -Ihippelreplay/include -Imedleyreplay/include -Iamigareplay/include
 
-LIBS = tfmxreplay soundmonreplay hippelreplay amigareplay
+LIBS = tfmxreplay soundmonreplay hippelreplay medleyreplay amigareplay
 TFMX = $(wildcard tfmxreplay/src/*.cpp) common/output.cpp
 SOUNDMON = $(wildcard soundmonreplay/src/*.cpp) common/output.cpp common/paula.cpp
 HIPPEL = $(wildcard hippelreplay/src/*.cpp) common/output.cpp common/paula.cpp
+MEDLEY = $(wildcard medleyreplay/src/*.cpp) common/output.cpp common/paula.cpp
 # sort takes out the duplicates
-ALL = $(sort $(wildcard amigareplay/src/*.cpp) $(TFMX) $(SOUNDMON) $(HIPPEL))
-TOOLS = amigarender tfmxtrace smontrace hippeltrace
+ALL = $(sort $(wildcard amigareplay/src/*.cpp) $(TFMX) $(SOUNDMON) $(HIPPEL) $(MEDLEY))
+TOOLS = amigarender tfmxtrace smontrace hippeltrace medleytrace
 
 all: $(LIBS:%=lib%.a) $(TOOLS)
 
 libtfmxreplay.a: $(TFMX:.cpp=.o)
 libsoundmonreplay.a: $(SOUNDMON:.cpp=.o)
 libhippelreplay.a: $(HIPPEL:.cpp=.o)
+libmedleyreplay.a: $(MEDLEY:.cpp=.o)
 libamigareplay.a: $(ALL:.cpp=.o)
 %.a:
 	$(AR) rcs $@ $^
@@ -38,6 +40,8 @@ libsoundmonreplay.so: $(SOUNDMON)
 libsoundmonreplay.so: CXXFLAGS += -DSMON_SHARED
 libhippelreplay.so: $(HIPPEL)
 libhippelreplay.so: CXXFLAGS += -DHIPPEL_SHARED
+libmedleyreplay.so: $(MEDLEY)
+libmedleyreplay.so: CXXFLAGS += -DMEDLEY_SHARED
 libamigareplay.so: $(ALL)
 libamigareplay.so: CXXFLAGS += -DAMIGAREPLAY_SHARED
 %.so:
@@ -56,7 +60,8 @@ amigarender: amigareplay/tools/amigarender.o libamigareplay.a
 tfmxtrace: tfmxreplay/tools/tfmxtrace.cpp libtfmxreplay.a
 smontrace: soundmonreplay/tools/smontrace.cpp libsoundmonreplay.a
 hippeltrace: hippelreplay/tools/hippeltrace.cpp libhippelreplay.a
-tfmxtrace smontrace hippeltrace:
+medleytrace: medleyreplay/tools/medleytrace.cpp libmedleyreplay.a
+tfmxtrace smontrace hippeltrace medleytrace:
 	$(CXX) $(CXXFLAGS) $(INCLUDES) -I$(dir $(<D))src -o $@ $^
 
 clean:

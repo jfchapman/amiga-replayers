@@ -29,7 +29,7 @@ class File(c.Structure):
 class Info(c.Structure):
     _fields_ = [('size', c.c_size_t), ('id', c.c_int), ('number', c.c_int), ('duration', c.c_double),
                 ('loop_start', c.c_double), ('loop_length', c.c_double), ('looped', c.c_int), ('audible', c.c_int),
-                ('repeat_of', c.c_int)]
+                ('repeat_of', c.c_int), ('name', c.c_char_p)]
 
 
 args = sys.argv[1:]
@@ -175,6 +175,10 @@ for path in args:
         check('info', subsong_info(m, i, info) == 0)
         check('id', subsong_from_id(m, info.id) == i)
         check('duration', info.duration == subsong_duration(m, i) or info.duration < 0)
+        check('name', info.name is not None)
+    # A shorter struct, as an older program would pass, is filled only up to its size.
+    old = Info(size=Info.name.offset)
+    check('older info', subsong_info(m, 0, old) == 0 and old.name is None)
     info = Info(size=0)
     check('info without a size', subsong_info(m, 0, info) == -1)
     check('unknown id', subsong_from_id(m, 9999) == -1)
@@ -182,7 +186,10 @@ for path in args:
     # Options: every value of every one, in any song. Another format's is ignored.
     for i in range(option_count()):
         name, values = option_name(i), option_values(i).decode().split()
-        check('default is a value', option_default(i).decode() in values)
+        ranges = [tuple(map(int, v.split('-'))) for v in values if '-' in v and v.replace('-', '').isdigit()]
+        default = option_default(i).decode()
+        check('default is a value', default in values or
+              (default.isdigit() and any(lo <= int(default) <= hi for lo, hi in ranges)))
         mine = name.decode().startswith(form + '.')
         check('option of its own format', bool(get_option(m, name)) == mine)
         for v in values:
@@ -193,7 +200,8 @@ for path in args:
                 if mine and v != 'auto' and not (form == 'hippel' and voice_count(m) > 4):
                     check('option given', get_option(o, name).decode() == v, (name, v, get_option(o, name)))
                 close(o)
-        for v in ('', 'nonsense', '7', '23', '8-22', '8 ', 'auto pro', None):
+        outside = [str(n) for lo, hi in ranges for n in (lo - 1, hi + 1) if n >= 0]
+        for v in ['', 'nonsense', '8-22', '8 ', 'auto pro', None] + outside:
             check('bad value', opened(files, None, [(name, None if v is None else v.encode())]) == (None, OPTION), (name, v))
     check('unknown option', opened(files, None, [(b'a.b', b'auto')]) == (None, OPTION))
 

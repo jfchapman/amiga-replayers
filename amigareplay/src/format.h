@@ -77,6 +77,7 @@ struct Format {
 const Format &format_tfmx();
 const Format &format_soundmon();
 const Format &format_hippel();
+const Format &format_medley();
 
 // The settings every library has, in its own struct.
 template <typename Settings>
