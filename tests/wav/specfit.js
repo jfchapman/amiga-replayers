@@ -91,6 +91,8 @@ for (let s = 0; s < found.length; s++) {
   }
   console.log(`${song.path.split(/[\\/]/).pop()}: starts ${exact.toFixed(3)} s, compared ${length.toFixed(1)} s`);
   for (const side of ['L', 'R']) {
+    // A short song may play on one side only.
+    if (!raw[side].some((r) => r.ll > 0.01)) { console.log(`  ${side}: silent`); continue; }
     const g = median(raw[side].filter((r) => r.ll > 0.01).map((r) => db(r.lr * r.lr) - db(r.ll * r.ll)));
     const levErr = raw[side].map((r) => Math.abs(db(r.lr * r.lr) - db(r.ll * r.ll) - g)).sort((a, b) => a - b);
     const specErr = raw[side].map((r) => {
