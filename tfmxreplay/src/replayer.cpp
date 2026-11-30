@@ -82,7 +82,9 @@ void Replayer::start(const Subsong &subsong) {
 		bpm_ = 0;
 		speed_ = sub_.tempo - 16;
 	} else if (sub_.tempo >= 16) {
-		bpm_ = sub_.tempo;
+		// At most 511, the trackstep's own tempo range (EFFE 0002), as in every song there is: a
+		// damaged header's larger value would make the ticks too short to play.
+		bpm_ = std::min(sub_.tempo, 511);
 		speed_ = 0;
 	} else {
 		bpm_ = 0;

@@ -41,8 +41,9 @@ struct Module {
 	// Returns false if the data isn't a usable TFMX song.
 	bool load(const uint8_t *mdat_data, size_t mdat_size, const uint8_t *smpl_data, size_t smpl_size);
 
-	uint32_t long_at(uint32_t offset) const { return offset + 4 <= mdat.size() ? be32(&mdat[offset]) : 0; }
-	uint16_t word_at(uint32_t offset) const { return offset + 2 <= mdat.size() ? be16(&mdat[offset]) : 0; }
+	// (In 64 bits, so that an offset near 4 GB can't wrap round and pass.)
+	uint32_t long_at(uint32_t offset) const { return uint64_t(offset) + 4 <= mdat.size() ? be32(&mdat[offset]) : 0; }
+	uint16_t word_at(uint32_t offset) const { return uint64_t(offset) + 2 <= mdat.size() ? be16(&mdat[offset]) : 0; }
 	const uint8_t *trackstep_line(int line) const { return &mdat[trackstep + 16u * unsigned(line)]; }
 };
 

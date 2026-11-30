@@ -84,7 +84,8 @@ bool Module::load(const uint8_t *mdat_data, size_t mdat_size, const uint8_t *smp
 		pt = 0x400;
 		mt = 0x600;
 	}
-	if (ts >= mdat.size() || pt + 4 > mdat.size() || mt + 4 > mdat.size())
+	// The checks are in 64 bits: offsets come from the file, and one near 4 GB would wrap round in 32.
+	if (ts >= mdat.size() || uint64_t(pt) + 4 > mdat.size() || uint64_t(mt) + 4 > mdat.size())
 		return false;
 	trackstep = ts;
 
@@ -92,11 +93,11 @@ bool Module::load(const uint8_t *mdat_data, size_t mdat_size, const uint8_t *smp
 	auto read_table = [&](uint32_t at, std::vector<uint32_t> &out) {
 		out.assign(128, 0);
 		for (int i = 0; i < 128; i++) {
-			const uint32_t entry = at + 4u * unsigned(i);
+			const uint64_t entry = uint64_t(at) + 4u * unsigned(i);
 			if (entry + 4 > mdat.size())
 				break;
-			const uint32_t off = be32(&mdat[entry]);
-			if (off >= kHeaderSize && off + 4 <= mdat.size() && !(off & 1))
+			const uint32_t off = be32(&mdat[size_t(entry)]);
+			if (off >= kHeaderSize && uint64_t(off) + 4 <= mdat.size() && !(off & 1))
 				out[size_t(i)] = off;
 		}
 	};
