@@ -2,12 +2,12 @@
 
 Libraries for playing Amiga music formats of the late 1980s and early 1990s:
 
-| Library | Format | Games |
+| Library | Format | Heard In |
 |---|---|---|
 | [TFMXreplay](tfmxreplay/README.md) | TFMX (Chris Hülsbeck and others) | *Turrican*, *Turrican 2*, *Apidya* |
 | [SoundMonReplay](soundmonreplay/README.md) | BP SoundMon 1, 2 and 3 (Brian Postma) | *Alien Breed*, *Plexu*, *Fantasy World Dizzy* |
 | [HippelReplay](hippelreplay/README.md) | Hippel, Hippel 7V and Hippel COSO (Jochen Hippel) | *Wings of Death*, *Lethal Xcess*, *Enchanted Land* |
-| [MedleyReplay](medleyreplay/README.md) | Medley and Future Player (Paul van der Valk) | *Turbo Imploder*, *Hybris* |
+| [MedleyReplay](medleyreplay/README.md) | Medley and Future Player (Paul van der Valk) | *Imploder*, *Hybris* |
 
 Each format is described in its library's `docs` folder, in enough detail to write a player from.
 
