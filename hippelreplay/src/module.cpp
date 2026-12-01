@@ -252,6 +252,20 @@ int Module::guess_coso_replayer() const {
 	return first ? HIPPEL_REPLAYER_OLDER : HIPPEL_REPLAYER_2708;
 }
 
+// The top octave of a variant of the 2708 build (wings of death intro.sog, in modland's Hippel ST),
+// measured with test songs. The variant is told by these values in its code, 48 bytes before the
+// song; the other 2708 rips hold twelve 71s there.
+const uint16_t kTopOctave[12] = {0x6B, 0x65, 0x5F, 0x5A, 0x55, 0x50, 0x4C, 0x48, 0x44, 0x40, 0x3C, 0x39};
+
+bool Module::has_top_octave() const {
+	if (tag != 2708)
+		return false;
+	for (uint32_t i = 0; i < 12; i++)
+		if (word(tag - 48 + 2 * i) != kTopOctave[i])
+			return false;
+	return true;
+}
+
 void Module::pick_rules(int replayer) {
 	if (replayer == HIPPEL_REPLAYER_AUTO) {
 		if (coso) {
@@ -283,6 +297,7 @@ void Module::pick_rules(int replayer) {
 		build = "2708";
 		r.scans = r.vib2708 = true;
 		r.table_len = 69;
+		r.top_octave = !coso && has_top_octave();
 		break;
 	case HIPPEL_REPLAYER_COSO:
 		build = voices == 7 ? "7V" : "COSO";

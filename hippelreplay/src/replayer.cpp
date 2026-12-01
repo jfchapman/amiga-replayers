@@ -37,6 +37,8 @@ void Replayer::start(const Song &song) {
 
 int Replayer::period(int idx) const {
 	const int n = m_.rules.table_len;
+	if (m_.rules.top_octave && idx >= 48 && idx < 60)
+		return kTopOctave[idx - 48];
 	if (idx < n)
 		return kPeriods[idx];
 	if (m_.rules.low_octave_twice && idx < 84)
