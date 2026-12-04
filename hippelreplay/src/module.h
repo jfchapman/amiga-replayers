@@ -90,7 +90,8 @@ private:
 	int guess_coso_replayer() const;
 	void pick_rules(int replayer);
 
-	uint32_t base_ = 0;  // what COSO offsets count from
+	uint32_t base_ = 0;     // what COSO offsets count from
+	uint32_t data_at_ = 0;  // COSO: where the sample data starts, before any label
 	uint32_t c_[8] = {};
 	uint32_t freq_at_ = 0, vol_at_ = 0, pattern_at_ = 0, track_at_ = 0, headers_end_ = 0;
 	std::vector<Row> patterns_;  // COSO

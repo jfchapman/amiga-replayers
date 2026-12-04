@@ -161,9 +161,10 @@ LoadResult Module::load_coso(uint32_t at) {
 	freq_at_ = off[0];
 	vol_at_ = off[1];
 	track_at_ = off[3];
-	sample_base = off[6];
+	sample_base = data_at_ = off[6];
 	// The Wings of Death level rips (levels 1-6) have the text "SOPMAXDIG" and a zero before their sample data,
-	// and their sample offsets count from after it, as the game plays them.
+	// and their sample offsets count from after it, as the game plays them. Guessing the replayer still goes by
+	// where the sample data starts (data_at_), label included.
 	if (sample_base + 10 <= file.size() && std::equal(kSopmaxdig, kSopmaxdig + 10, file.begin() + sample_base))
 		sample_base += 10;
 	rows = int(c_[4] / 2);
@@ -252,7 +253,7 @@ int Module::guess_coso_replayer() const {
 		for (int v = 0; v < voices; v++)
 			if (track(p, v).sound > 0x80)
 				return HIPPEL_REPLAYER_COSO;
-	bool first = sample_base >= headers_end_ + 20;
+	bool first = data_at_ >= headers_end_ + 20;
 	static const uint8_t args[10] = {1, 0, 1, 2, 1, 8, 5, 1, 1, 2};
 	for (uint32_t n = 0; n <= c_[0]; n++) {
 		uint32_t i = freq_seq(int(n));

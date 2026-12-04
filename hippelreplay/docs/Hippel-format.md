@@ -384,7 +384,7 @@ The volume of the tick it's read on becomes volume × (*L* − *r*) / 256, where
 
 **COSO files** don't say which rules they were written for, and there are at least three sets: *Astaroth*'s plays by the older rules, *Wings of Death*'s by the 2708 ones, and the later games' (*Enchanted Land*, *A Prehistoric Tale*, *Lethal Xcess*, *Ghost Battle*, *Return of Medusa*) by the COSO rules. The song's own features tell them apart on every game checked:
 - **COSO:** vibrato depths around 20 (the others' are 1–6), kept sounds, sound transposes above $80, or `E5`, `E6` or `E9` in a frequency sequence;
-- **older:** `E3` or `E8` commands, or a second spare sample header;
+- **older:** `E3` or `E8` commands, or a second spare sample header (20 bytes or more between the last sample header and the sample data section, measured to where the section starts: the *Wings of Death* label is part of the section, not a spare header);
 - **2708:** everything else.
 
 **`.hip7` files and 7-voice COSO:** the COSO rules.
@@ -416,7 +416,7 @@ A match there means that HippelReplay sends Paula what the original does. For th
 | Reference | Result |
 |---|---|
 | The `.hip` files' own replayers | All 139 subsongs exact over 1,500 ticks (30 seconds): period, volume, sample starts, loops and DMA. 134 are exact over 6,000 ticks. Of the others, three read past the period table and two are broken subsong entries. *Grand Monster Slam* in modland's Hippel ST folder, an Amiga rip, is exact over the whole song (17,000 ticks) |
-| Game savestates, 4 voices | 13 savestates exact over 3,000 ticks, in periods and volumes: *A Prehistoric Tale* (4), *Ghost Battle* (3), *Astaroth* (2), *Return of Medusa* (2), *Enchanted Land*, *Lethal Xcess*. The seven *Wings of Death* levels: the same periods and sample data as the game's replayer on its three music voices, over 3,000 ticks |
+| Game savestates, 4 voices | 13 savestates exact over 3,000 ticks, in periods and volumes: *A Prehistoric Tale* (4), *Ghost Battle* (3), *Astaroth* (2), *Return of Medusa* (2), *Enchanted Land*, *Lethal Xcess*. The seven *Wings of Death* levels: the same periods and sample data as the game's replayer on its three music voices, and the same volumes up to the game's volume setting for each level, over 3,000 ticks |
 | 7 voices, direct | The three direct voices exact: *Amberstar*'s and *Lethal Xcess*'s intros from their games over 8,000 ticks, and two other rips over 10,000 or more |
 | 7 voices, mix | Sample for sample apart from single samples now and then (§13), and from notes already playing when one of the savestates was taken |
 | Recordings | 13 songs from 7 games, 4 and 7 voices, each set of rules. Level within 0.02 dB, median band difference 0.05–0.8 dB |
