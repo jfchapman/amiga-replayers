@@ -1,13 +1,15 @@
 """Compare the library (hippeltrace) with the original replayers, tick by tick.
 
-usage: python tests/compare.py <hippel-trace folder> [--ticks N] [--file substring] [--show K] [--rips] [--seven] [--games <savestates folder>] [--modland <folder>]
+usage: python tests/compare.py <hippel-trace folder> [--ticks N] [--file substring] [--show K] [--rips] [--seven] [--games <savestates folder>] [--modland <folder>] [--tracer <hippeltrace>]
 
 --rips   every subsong of every .hip rip: the rip's own replayer runs in an emulated Amiga and the
          state of each voice's Paula registers after each tick is compared (period, volume, sample
          start, loop, DMA)
 --seven  the 7-voice rips the same way, and the mix buffers byte by byte; with --games, also the games'
          own 7-voice replayers
---games  COSO songs against games' own replayers, from WinUAE savestates (period and volume)
+--games  COSO songs against games' own replayers, from WinUAE savestates (period and volume); for
+         the Wings of Death levels, also the sample data behind every start and loop
+--tracer the hippeltrace to test; by default the most recently built one under build/
 
 Needs the hippel-trace project (the emulated Amiga) and the modland files, which can't be
 distributed as they come from the games. Voices are compared from their first note on.
@@ -19,7 +21,18 @@ import subprocess
 import sys
 
 HERE = os.path.dirname(os.path.abspath(__file__))
-TRACE = os.path.join(HERE, '..', '..', 'build', 'x64', 'Release', 'hippeltrace.exe')
+TRACE = None
+
+
+def newest_tracer():
+    """The most recently built hippeltrace under build/: an old build folder left behind would
+    otherwise test old code."""
+    import glob
+    name = 'hippeltrace.exe' if os.name == 'nt' else 'hippeltrace'
+    found = [f for f in glob.glob(os.path.join(HERE, '..', '..', 'build', '**', name), recursive=True) if os.path.isfile(f)]
+    if not found:
+        sys.exit('no hippeltrace under build/: build it, or give --tracer')
+    return os.path.abspath(max(found, key=os.path.getmtime))
 
 # Captures whose songs are in modland: savestate, song, subsong, tick the capture starts at, voices
 # the music plays (the rest are the game's), whether its main program plays the music
@@ -43,6 +56,127 @@ CIA_GAMES = [
     ('returnofmedusa-intro.uss', 'return of medusa (1).hipc', 1, 168),
     ('returnofmedusa-menu.uss', 'return of medusa (2).hipc', 1, 419),
 ]
+
+
+# Wings of Death's in-game COSO replayer (init $19750 with d0 = the song, play $19754), started from
+# init in each level's savestate: savestate, modland's rip, the game's song number, the rip's song.
+# Periods and the sample data behind every start and loop must match; the game scales volumes by a
+# setting of its own for each level, so volumes must match up to that. Levels 1-6 also check that
+# the sample offsets count from after the rips' "SOPMAXDIG" label, as the game plays them.
+WOD = [
+    ('wingsofdeath-ingame1.uss', 'wings of death (level 1).hipc', 1, 1),
+    ('wingsofdeath-level2.uss', 'wings of death (level 2).hipc', 3, 1),
+    ('wingsofdeath-level3.uss', 'wings of death (level 3).hipc', 4, 1),
+    ('wingsofdeath-level4.uss', 'wings of death (level 4).hipc', 5, 1),
+    ('wingsofdeath-level5.uss', 'wings of death (level 5).hipc', 6, 1),
+    ('wingsofdeath-level6.uss', 'wings of death (level 6).hipc', 7, 1),
+    ('wingsofdeath-level7.uss', 'wings of death (level 7).hipc', 8, 1),
+]
+WOD_INIT, WOD_PLAY = 0x19750, 0x19754
+
+
+def wod_game(state, song, ticks):
+    """Per tick and music voice (0-2): period, volume, and the sample bytes behind each AUDxLEN
+    write of more than 1 word that tick, from init(song) in the savestate (tick 0 is init)."""
+    from harness import Amiga
+    from rip import writes
+    from gamerun import paula
+    a = Amiga(state)
+    per, vol, lc = [None] * 4, [None] * 4, [[0, 0] for _ in range(4)]
+    out = []
+    for t in range(ticks + 1):
+        s = len(a.log)
+        if t:
+            a.call(WOD_PLAY)
+        else:
+            a.call(WOD_INIT, d0=song)
+        blocks = [[] for _ in range(3)]
+        for r, v in paula(writes(a.log[s:])):
+            if 0xA0 <= r < 0xE0:
+                ch, reg = (r - 0xA0) >> 4, (r - 0xA0) & 15
+                if reg == 0:
+                    lc[ch][0] = v
+                elif reg == 2:
+                    lc[ch][1] = v
+                elif reg == 4 and ch < 3 and v > 1:
+                    blocks[ch].append(bytes(a.uc.mem_read(lc[ch][0] << 16 | lc[ch][1], 2 * v)))
+                elif reg == 6:
+                    per[ch] = v
+                elif reg == 8:
+                    vol[ch] = v
+        out.append([(per[v], vol[v], blocks[v]) for v in range(3)])
+    return out
+
+
+def wod(a):
+    sys.path.insert(0, os.path.join(a.trace, 'probes'))
+    coso = os.path.join(a.modland, 'Hippel COSO', 'Jochen Hippel')
+
+    def dedupe(seq):
+        # a voice's sample blocks in order, a repeat of the block before counted once
+        out = []
+        for b in seq:
+            if not out or out[-1] != b:
+                out.append(b)
+        return out
+    for st, f, song, sub in WOD:
+        if a.file and a.file not in f:
+            continue
+        path = os.path.join(coso, f)
+        d = open(path, 'rb').read()
+        # the library's tick t is the game's play call t + 1
+        g = wod_game(os.path.join(a.games, st), song, a.ticks + 1)
+        header, got = library(path, sub, a.ticks)
+        # the bytes the library plays: its offsets, from where it says the sample data starts
+        rules, base = header.split(', sample data at ')
+        base = int(base)
+        bad = {'period': 0, 'volume': 0, 'sample': 0}
+        shown = []
+        lib_blocks = [[] for _ in range(3)]
+        pairs = []
+        for t in range(a.ticks):
+            for v in range(3):
+                x = got[t][v]
+                if x is None:
+                    continue
+                per, vol, start, loop, _ = x
+                for o, w in ([start] if start else []) + [loop]:
+                    if w > 1:
+                        lib_blocks[v].append(d[base + o:base + o + 2 * w])
+                gp, gv, _ = g[t + 1][v]
+                if vol and gv:  # audible in both
+                    if gp != per:
+                        bad['period'] += 1
+                        shown.append((t, v, 'period', gp, per))
+                    pairs.append((t, v, vol, gv))
+        # the game scales volumes by its own setting for the level: each library volume must always
+        # give the same game volume, and a louder one never a quieter game volume
+        votes = {}
+        for _, _, vol, gv in pairs:
+            votes.setdefault(vol, {}).setdefault(gv, 0)
+            votes[vol][gv] += 1
+        scale = {vol: max(c, key=c.get) for vol, c in votes.items()}
+        for t, v, vol, gv in pairs:
+            if gv != scale[vol]:
+                bad['volume'] += 1
+                shown.append((t, v, 'volume', gv, 'library %d, elsewhere game %d' % (vol, scale[vol])))
+        ordered = [scale[k] for k in sorted(scale)]
+        if ordered != sorted(ordered):
+            bad['volume'] += 1
+            shown.append((0, 0, 'volume scale', 'not monotonic', str(sorted(scale.items()))))
+        for v in range(3):
+            gb = dedupe(b for x in g[1:a.ticks + 1] for b in x[v][2])
+            lb = dedupe(lib_blocks[v])
+            m = min(len(gb), len(lb))
+            k = next((i for i in range(m) if gb[i] != lb[i]), None)
+            if k is not None:
+                bad['sample'] += m - k
+                shown.append((k, v, 'sample block #', 'differs', 'from here'))
+        ok = not any(bad.values())
+        print('%-26s %-30s song %d (%s): %s' % (st, f, sub, rules, 'exact over %d ticks' % a.ticks if ok
+              else ', '.join('%d %s' % (n, k) for k, n in bad.items() if n) + ' differ'))
+        for b in shown[:a.show]:
+            print('      tick %d voice %d %s: game %s library %s' % b)
 
 
 def library(path, sub, ticks, replayer='auto'):
@@ -234,7 +368,11 @@ def main():
     ap.add_argument('--games')
     ap.add_argument('--modland', help="folder holding modland's Hippel, Hippel 7V and Hippel COSO")
     ap.add_argument('-v', '--verbose', action='store_true')
+    ap.add_argument('--tracer', help='hippeltrace to test (default: the newest one under build/)')
     a = ap.parse_args()
+    global TRACE
+    TRACE = os.path.abspath(a.tracer) if a.tracer else newest_tracer()
+    print('testing', TRACE)
     if not a.modland and (a.seven or a.games):
         ap.error('--seven and --games need --modland')
     # this file is also called compare.py: make sure "import compare" finds hippel-trace's
@@ -246,6 +384,7 @@ def main():
         seven(a)
     elif a.games:
         games(a)
+        wod(a)
 
 
 if __name__ == '__main__':

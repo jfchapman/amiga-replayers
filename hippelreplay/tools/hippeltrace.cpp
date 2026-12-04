@@ -2,6 +2,7 @@
 //
 // usage: hippeltrace song [subsong] [ticks] [auto|older|newer|2708|coso]
 //
+// The first line names the rules played by and the file offset the sample offsets count from.
 // The subsong is the file's own entry, from 1 (or first:last:speed), whether or not the library offers it. A line per
 // tick, voices separated by |: "-" before the first note, else period, volume, DMA, loop offset
 // and words, then the start offset and words if a sample starts on that tick (offsets from the
@@ -51,7 +52,7 @@ int main(int argc, char **argv) {
 	}
 	r.start(song);
 	hippel::Mixer mixer(m);
-	printf("# %s\n", m.build.c_str());
+	printf("# %s, sample data at %u\n", m.build.c_str(), unsigned(m.sample_base));
 	for (int t = 0; t < ticks; t++) {
 		hippel::VoiceOut o[7];
 		const int words = r.mix_words();

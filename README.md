@@ -79,6 +79,10 @@ distributed as they come from the games themselves. `ctest` runs the ones that d
 blind listening test: random stretches of two or more versions joined into one file, with an answer key. Each prints its
 usage when run without arguments.
 
+`tests/info.py` records what `amigarender -n` reports for every song in a collection (format, detected rules or variant,
+voices, subsongs with their lengths and loops), and lists what changed between two builds, rule changes first. Run it
+before and after a change: a song that was meant to sound different still shows up if its detected rules changed too.
+
 ## AI Disclaimer
 
 This project uses AI development tools (Claude Code by Anthropic).
