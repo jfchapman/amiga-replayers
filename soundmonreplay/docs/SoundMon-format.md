@@ -206,7 +206,7 @@ SoundMon 1's table has no entries past note 36, at least in the one build measur
 
 **Paula.** What a player needs of the hardware:
 - **Volume** is a byte written to each channel's volume register. Values of 64 and up play at full volume.
-- **Periods below 113** play at the rate of period 113, as fast as Paula can fetch samples.
+- **Periods from 1 to 112** play at the rate of period 113, as fast as Paula can fetch samples. **Period 0** counts as 65,536: Paula moves on one byte about every 18 ms, so a voice at period 0 holds a level instead of sounding a tone.
 - **New loop pointers** (LC and LEN written while a sample plays) take effect when the current block ends.
 - **The output filters:** the A500's fixed low-pass at about 4.9 kHz, and the switchable "LED" filter at about 3.3 kHz, which option 3 turns on and off.
 

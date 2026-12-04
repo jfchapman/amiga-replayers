@@ -294,7 +294,7 @@ The table index is (note + transpose + pitch) and $7F, or a fixed pitch's low 7 
 
 One variant of the 2708 build, in a rip of the *Wings of Death* intro that modland keeps under Hippel ST, carries on upwards instead of repeating 113 at 48–59: `107 101 95 90 85 80 76 72 68 64 60 57`. It holds those values as words 48 bytes before the tag, where the other 2708 rips hold twelve 113s, and that's how it's recognised.
 
-Nothing is clamped. Past its table a replayer reads its own memory: the words 0, 1, 1, an address, and then the song from its tag. Only a handful of songs get there audibly, for a few ticks.
+Nothing is clamped. Past its table a replayer reads its own memory: the words 0, 1, 1, an address, and then the song from its tag. Only a handful of songs get there audibly, for a few ticks. Most of those notes read the period 0, which Paula counts as 65,536: the voice holds a level for those ticks instead of sounding a tone. This was checked with *a scape of fire* from *Wings of Death*: its replayer writes period 0 for four ticks every 2.56 s from 3:32, the game writes a long period there (it reads different memory past its table), and a WinUAE recording of a player that writes period 0 at the same ticks has no tone there, as the game hasn't. Periods from 1 to 112 play at the rate of period 113.
 
 ### 7.2 Vibrato
 

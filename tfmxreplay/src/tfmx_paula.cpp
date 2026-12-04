@@ -13,7 +13,7 @@ namespace tfmx {
 
 namespace {
 
-using amiga::kMinPeriod;
+using amiga::clocks_per_byte;
 
 uint32_t bytes_of(uint16_t len) { return (len ? uint32_t(len) : 0x10000u) * 2; }
 
@@ -120,7 +120,7 @@ void Paula::advance(double seconds) {
 			c.delay -= d;
 			t -= d;
 		}
-		step(c, t * kPaulaClock / std::max<int>(c.per, kMinPeriod));
+		step(c, t * kPaulaClock / clocks_per_byte(c.per));
 	}
 	for (Tail &t : tails_)
 		t.active = false;
@@ -213,7 +213,7 @@ void Paula::render(float *out, int frames) {
 					if (c.delay > 0)
 						c.delay -= 1.0 / rate_;
 					else
-						step(c, kPaulaClock / std::max<int>(c.per, kMinPeriod) / rate_);
+						step(c, kPaulaClock / clocks_per_byte(c.per) / rate_);
 				}
 				continue;
 			}
@@ -238,7 +238,7 @@ void Paula::render(float *out, int frames) {
 				}
 				if (c.ramp_vol > 0 && heard(n))
 					side[s] += voice_sample(c) * c.ramp_vol / 64.0f;
-				step(c, kPaulaClock / std::max<int>(c.per, kMinPeriod) / rate_);
+				step(c, kPaulaClock / clocks_per_byte(c.per) / rate_);
 				if (pass && c.ramp_vol <= 0)
 					tails_[n].active = false;
 			}

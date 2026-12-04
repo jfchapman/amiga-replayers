@@ -357,7 +357,7 @@ The replayer only sets registers, so a player has to reproduce how Paula behaves
 - With length 1 (one-shot), the sample effectively stops after its first pass.
 - Paula ignores bit 0 of LC, as DMA is word-aligned.
 - A period change stretches or shortens the block in progress.
-- The minimum period is 113.
+- The minimum period is 113: periods from 1 to 112 play at its rate. Period 0 counts as 65,536, so Paula moves on one byte about every 18 ms and the voice holds a level instead of sounding a tone.
 
 ### 8.2 The DMA batch
 Pro builds batch their DMA writes. At the start of the macro phase there's at most one DMACON clear, for the voices with a deferred cut, with PER = 9 written to each so that the word in progress ends at once. At the end of the macro phase there's a single DMACON set for every voice whose macro ran DMA on this tick, followed by all four PERs. Volumes are written per voice as each macro finishes.

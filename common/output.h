@@ -9,6 +9,9 @@ const double kPaulaClock = 3546895.0;  // PAL colour clock, Hz
 // Paula can't fetch samples any faster than this.
 const int kMinPeriod = 113;
 
+// The colour clocks Paula spends on each byte. A period of 0 counts down all the way round, as 65,536.
+inline int clocks_per_byte(int per) { return per ? (per < kMinPeriod ? kMinPeriod : per) : 0x10000; }
+
 // The same values as each library's own enums.
 enum class Interpolation { None, Linear, Cubic };
 enum class Model { A500, A1200, None };

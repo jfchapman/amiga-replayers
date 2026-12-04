@@ -138,7 +138,7 @@ void Paula::render(float *out, int frames) {
 				}
 				if (c.ramp_vol > 0 && heard(n))
 					side[s] += voice_sample(c) * c.ramp_vol / 64.0f;
-				step(c, kPaulaClock / std::max<int>(c.per, kMinPeriod) / rate_);
+				step(c, kPaulaClock / clocks_per_byte(c.per) / rate_);
 				if (pass && c.ramp_vol <= 0)
 					tails_[n].active = false;
 			}
