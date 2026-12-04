@@ -44,6 +44,15 @@ bool find_song(const std::vector<uint8_t> &d, uint32_t &at, bool &coso) {
 	return false;
 }
 
+// A variant of the 2708 build in modland's Hippel ST folder (wings of death intro.sog): the Atari ST song with
+// an Amiga replayer in front that doesn't play it as written. Its period table carries on upwards past 113, and
+// those values, 48 bytes before the song, tell it apart; the other 2708 rips hold twelve 113s there.
+bool st_variant(const std::vector<uint8_t> &d, uint32_t at) {
+	static const uint8_t kTop[24] = {0, 0x6B, 0, 0x65, 0, 0x5F, 0, 0x5A, 0, 0x55, 0, 0x50,
+	                                 0, 0x4C, 0, 0x48, 0, 0x44, 0, 0x40, 0, 0x3C, 0, 0x39};
+	return at == 2708 && std::equal(kTop, kTop + 24, d.begin() + (at - 48));
+}
+
 }  // namespace
 
 LoadResult Module::probe(const uint8_t *data, size_t size) {
@@ -52,7 +61,9 @@ LoadResult Module::probe(const uint8_t *data, size_t size) {
 	const std::vector<uint8_t> d(data, data + std::min<size_t>(size, kCodeLimit + 64));
 	uint32_t at;
 	bool is_coso;
-	return find_song(d, at, is_coso) ? LoadResult::Ok : LoadResult::NotHippel;
+	if (!find_song(d, at, is_coso))
+		return LoadResult::NotHippel;
+	return !is_coso && st_variant(d, at) ? LoadResult::Unsupported : LoadResult::Ok;
 }
 
 LoadResult Module::load(const uint8_t *data, size_t size, int replayer) {
@@ -63,6 +74,8 @@ LoadResult Module::load(const uint8_t *data, size_t size, int replayer) {
 	bool is_coso;
 	if (!find_song(file, at, is_coso))
 		return LoadResult::NotHippel;
+	if (!is_coso && st_variant(file, at))
+		return LoadResult::Unsupported;
 	tag = at;
 	const LoadResult r = is_coso ? load_coso(at) : load_hip();
 	if (r == LoadResult::Ok)
@@ -257,20 +270,6 @@ int Module::guess_coso_replayer() const {
 	return first ? HIPPEL_REPLAYER_OLDER : HIPPEL_REPLAYER_2708;
 }
 
-// The top octave of a variant of the 2708 build (wings of death intro.sog, in modland's Hippel ST),
-// measured with test songs. The variant is told by these values in its code, 48 bytes before the
-// song; the other 2708 rips hold twelve 71s there.
-const uint16_t kTopOctave[12] = {0x6B, 0x65, 0x5F, 0x5A, 0x55, 0x50, 0x4C, 0x48, 0x44, 0x40, 0x3C, 0x39};
-
-bool Module::has_top_octave() const {
-	if (tag != 2708)
-		return false;
-	for (uint32_t i = 0; i < 12; i++)
-		if (word(tag - 48 + 2 * i) != kTopOctave[i])
-			return false;
-	return true;
-}
-
 void Module::pick_rules(int replayer) {
 	if (replayer == HIPPEL_REPLAYER_AUTO) {
 		if (coso) {
@@ -302,7 +301,6 @@ void Module::pick_rules(int replayer) {
 		build = "2708";
 		r.scans = r.vib2708 = true;
 		r.table_len = 69;
-		r.top_octave = !coso && has_top_octave();
 		break;
 	case HIPPEL_REPLAYER_COSO:
 		build = voices == 7 ? "7V" : "COSO";

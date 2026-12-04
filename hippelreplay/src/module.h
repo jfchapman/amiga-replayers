@@ -21,7 +21,6 @@ struct Rules {
 	bool loop_at_trigger = true;  // else the loop is written a tick after the sample's start
 	int table_len = 72;           // period table length
 	bool low_octave_twice = false;
-	bool top_octave = false;      // entries 48-59 rise on from 47 instead of repeating its 71
 };
 
 struct Sample {
@@ -50,8 +49,6 @@ struct Song {
 };
 
 enum class LoadResult { Ok, NotHippel, Unsupported };
-
-extern const uint16_t kTopOctave[12];  // period table entries 48-59 where Rules.top_octave
 
 class Module {
 public:
@@ -91,7 +88,6 @@ private:
 	bool load_samples(uint32_t samples_at);
 	bool samples_fit() const;
 	int guess_coso_replayer() const;
-	bool has_top_octave() const;
 	void pick_rules(int replayer);
 
 	uint32_t base_ = 0;  // what COSO offsets count from
