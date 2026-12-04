@@ -84,7 +84,8 @@ Compared against the original replayers:
   replayer exactly over 1,500 ticks (30 seconds), and 134 over 6,000. Of the other five, three read past
   the replayer's period table into its own memory, and two are broken entries of the subsong table.
 - **COSO files:** 13 savestates of games match exactly: *A Prehistoric Tale*, *Ghost Battle*, *Astaroth*,
-  *Return of Medusa*, *Enchanted Land* and *Lethal Xcess*.
+  *Return of Medusa*, *Enchanted Land* and *Lethal Xcess*. The seven *Wings of Death* level songs play the same
+  notes and the same sample data as the game's own replayer, on its three music voices, over 3,000 ticks.
 - **7 voices:** *Amberstar*'s and *Lethal Xcess*'s intros match their games: the three hardware voices
   exactly over 8,000 ticks, and the software mix apart from single samples now and then.
 - **Recordings:** WinUAE recordings of 13 songs from 7 games, with every set of rules, match in level and

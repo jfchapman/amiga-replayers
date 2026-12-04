@@ -10,6 +10,7 @@ namespace {
 
 const uint32_t kHeader = 32;
 const uint32_t kCodeLimit = 0x10000;  // how far into a file a song may start: the replayers are at most 33 KB
+const uint8_t kSopmaxdig[10] = {'S', 'O', 'P', 'M', 'A', 'X', 'D', 'I', 'G', 0};
 
 bool tag_at(const std::vector<uint8_t> &d, uint32_t at, const char *tag) {
 	return at + 4 <= d.size() && std::equal(tag, tag + 4, d.begin() + at);
@@ -148,6 +149,10 @@ LoadResult Module::load_coso(uint32_t at) {
 	vol_at_ = off[1];
 	track_at_ = off[3];
 	sample_base = off[6];
+	// The Wings of Death level rips (levels 1-6) have the text "SOPMAXDIG" and a zero before their sample data,
+	// and their sample offsets count from after it, as the game plays them.
+	if (sample_base + 10 <= file.size() && std::equal(kSopmaxdig, kSopmaxdig + 10, file.begin() + sample_base))
+		sample_base += 10;
 	rows = int(c_[4] / 2);
 	track_rows = int(c_[3] + 1);
 	if (off[4] - off[3] >= 28 * (c_[3] + 1))

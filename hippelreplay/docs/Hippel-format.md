@@ -116,6 +116,7 @@ Offsets are from `COSO`, and so are all the pointers in the file:
 - **Patterns:** a table of c2 + 1 words, the offset of each pattern, then the patterns as lists of events (below).
 - **Track rows and subsongs:** as in the `.hip` form.
 - **Sample headers:** 10 bytes, a `.hip` sample header without its name, its length following its offset directly: offset (long, bytes), length (words), loop start (bytes), loop length (words). There's normally one header more than c7.
+- **Sample data:** the samples' offsets count from the start of this section. In modland's *Wings of Death* level rips (levels 1–6), the section starts with the text `SOPMAXDIG` and a zero byte, and the offsets count from after those 10 bytes. The game plays every sample start and loop there. Counting from the section's start instead puts each one-word loop on the sample's own data, which sounds as a tone.
 - **Seven voices:** the track rows section is at least 28 × (c3 + 1) bytes long.
 
 **Pattern events.** Each event takes up a row, plus a gap of empty rows after it:
@@ -415,7 +416,7 @@ A match there means that HippelReplay sends Paula what the original does. For th
 | Reference | Result |
 |---|---|
 | The `.hip` files' own replayers | All 139 subsongs exact over 1,500 ticks (30 seconds): period, volume, sample starts, loops and DMA. 134 are exact over 6,000 ticks. Of the others, three read past the period table and two are broken subsong entries. The two Amiga rips in modland's Hippel ST folder are exact over the whole song (17,000 ticks) |
-| Game savestates, 4 voices | 13 savestates exact over 3,000 ticks, in periods and volumes: *A Prehistoric Tale* (4), *Ghost Battle* (3), *Astaroth* (2), *Return of Medusa* (2), *Enchanted Land*, *Lethal Xcess* |
+| Game savestates, 4 voices | 13 savestates exact over 3,000 ticks, in periods and volumes: *A Prehistoric Tale* (4), *Ghost Battle* (3), *Astaroth* (2), *Return of Medusa* (2), *Enchanted Land*, *Lethal Xcess*. The seven *Wings of Death* levels: the same periods and sample data as the game's replayer on its three music voices, over 3,000 ticks |
 | 7 voices, direct | The three direct voices exact: *Amberstar*'s and *Lethal Xcess*'s intros from their games over 8,000 ticks, and two other rips over 10,000 or more |
 | 7 voices, mix | Sample for sample apart from single samples now and then (§13), and from notes already playing when one of the savestates was taken |
 | Recordings | 13 songs from 7 games, 4 and 7 voices, each set of rules. Level within 0.02 dB, median band difference 0.05–0.8 dB |
