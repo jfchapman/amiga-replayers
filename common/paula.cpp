@@ -3,6 +3,9 @@
 // Paula plays 'len' words from 'lc', one byte per 'per' colour clocks. When a block ends it
 // reloads whatever lc/len hold at that moment and carries on, so register changes made while a
 // voice plays take effect at the next loop point. Starting DMA latches lc/len at once.
+//
+// Paula fetches whole words, so bit 0 of lc is ignored: a block at an odd offset plays from the
+// byte before. (The memory starts at an even address, as songs are always loaded on the Amiga.)
 #include "paula.h"
 
 #include <algorithm>
@@ -12,6 +15,8 @@ namespace amiga {
 namespace {
 
 uint32_t bytes_of(uint16_t len) { return (len ? uint32_t(len) : 0x10000u) * 2; }
+
+uint32_t word_of(uint32_t lc) { return lc & ~1u; }
 
 }  // namespace
 
@@ -40,7 +45,7 @@ void Paula::dma_on(int n) {
 		tails_[n].active = true;
 	}
 	c.dma = true;
-	c.block_lc = c.lc;
+	c.block_lc = word_of(c.lc);
 	c.block_bytes = bytes_of(c.len);
 	c.pos = 0;
 	c.prev = 0;
@@ -65,10 +70,10 @@ void Paula::stream(int n, uint32_t lc, uint16_t len, uint32_t next_lc, uint16_t 
 		c.lc = lc;
 		c.len = len;
 		dma_on(n);
-	} else if (c.block_lc != lc) {
+	} else if (c.block_lc != word_of(lc)) {
 		c.prev = sample_at(c, c.block_bytes - 1);
 		c.pos = std::max(0.0, c.pos - c.block_bytes);
-		c.block_lc = lc;
+		c.block_lc = word_of(lc);
 		c.block_bytes = bytes_of(len);
 	}
 	c.lc = next_lc;
@@ -77,7 +82,7 @@ void Paula::stream(int n, uint32_t lc, uint16_t len, uint32_t next_lc, uint16_t 
 
 void Paula::next_block(Channel &c) {
 	c.prev = sample_at(c, c.block_bytes - 1);
-	c.block_lc = c.lc;
+	c.block_lc = word_of(c.lc);
 	c.block_bytes = bytes_of(c.len);
 }
 
@@ -88,7 +93,7 @@ float Paula::sample_at(const Channel &c, uint32_t index) const {
 	if (index < c.block_bytes)
 		addr = c.block_lc + index;
 	else
-		addr = c.lc + (index - c.block_bytes) % bytes_of(c.len);
+		addr = word_of(c.lc) + (index - c.block_bytes) % bytes_of(c.len);
 	if (!mem_ || addr >= mem_->size())
 		return 0;
 	return float(int8_t((*mem_)[addr])) / 128.0f;
