@@ -245,6 +245,8 @@ One pitch per tick. Commands are carried out on the way to it, on the same tick:
 
 **Starting a sample** turns the channel's DMA off and on (LC and LEN = the whole sample), sets its loop, restarts the volume sequence at byte 5, and ends any scan. The vibrato carries on.
 
+**`E4 s`** writes LC and LEN without touching DMA, and Paula takes them when the block it's playing ends; whatever they hold then is what loops. What is written depends on the build: the 2708 build writes sample *s*'s start and whole length, once; the newer build writes its loop, on every tick. HippelReplay writes the loop under every rule. The two differ only for a sample whose loop isn't the whole sample, and no song plays `E4` on one: the only such `E4`s are in frequency sequence 24 of the *Wings of Death* intro and title rips, which no instrument uses.
+
 **`E7 s`** remembers the sample it started, per voice, and doesn't restart the same one again; it still ends a running scan. `E2` clears the memory. `E5` counts as having started its sample under the 2708 rules, and leaves the memory as it was under the COSO rules.
 
 ### 6.3 Loops
@@ -391,7 +393,7 @@ The volume of the tick it's read on becomes volume × (*L* − *r*) / 256, where
 
 **Music voices.** Some in-game builds play only the first two or three voices, leaving the rest to sound effects. Some games also scale the music's volume. These are the games' choices: a player should play every voice, at the volumes in the song.
 
-**Restarting Paula.** The replayers turn a channel's DMA off and on again within a tick to start a sample. Paula notices that DMA is off only when it finishes the word it's playing, and after a very low note that can take longer than the replayer waits. The sample then doesn't start, and only its loop is heard. *Wings of Death*'s title has one such note, the speech 2:16 into the song. A player can simply play the sample.
+**Restarting Paula.** The replayers turn a channel's DMA off and on again within a tick to start a sample. Paula notices that DMA is off only when it finishes the word it's playing, and after a very low note that can take longer than the replayer waits. The sample then doesn't start, and only its loop is heard. *Wings of Death*'s title has one such note, the speech 2:16 into the song. A player can simply play the sample. At ordinary periods the restart works: in a WinUAE recording of a test song, a sample started while another played at periods 856 and 214 began at its first byte, with nothing more of the old sample. At period 214 the old sample's last level held for about 0.4 ms first. HippelReplay starts the new sample at once; the difference can't be heard.
 
 ---
 
@@ -419,6 +421,7 @@ A match there means that HippelReplay sends Paula what the original does. For th
 | Game savestates, 4 voices | 13 savestates exact over 3,000 ticks, in periods and volumes: *A Prehistoric Tale* (4), *Ghost Battle* (3), *Astaroth* (2), *Return of Medusa* (2), *Enchanted Land*, *Lethal Xcess*. The seven *Wings of Death* levels: the same periods and sample data as the game's replayer on its three music voices, and the same volumes up to the game's volume setting for each level, over 3,000 ticks |
 | 7 voices, direct | The three direct voices exact: *Amberstar*'s and *Lethal Xcess*'s intros from their games over 8,000 ticks, and two other rips over 10,000 or more |
 | 7 voices, mix | Sample for sample apart from single samples now and then (§13), and from notes already playing when one of the savestates was taken |
+| Paula, test songs | Test songs played by the 2708 replayer in a player under WinUAE (cycle-exact A500) and recorded: a sample at an odd address plays from the even byte below (Paula ignores bit 0 of LC); a sample started while another plays begins at its first byte (above, §10); a loop written while a block plays takes effect when that block ends, and the last one written counts (`E4`, §6.2). HippelReplay renders all three the same way |
 | Recordings | 13 songs from 7 games, 4 and 7 voices, each set of rules. Level within 0.02 dB, median band difference 0.05–0.8 dB |
 
 **Listening.** Blind tests were made from five songs of *A Prehistoric Tale*, *Amberstar* and *Lethal Xcess*: one file each, made of random 3–9 second stretches taken in turn from the recording and from HippelReplay, joined with 20 ms crossfades. No joins could be heard.
