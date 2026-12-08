@@ -200,13 +200,13 @@ So a sound transpose of +5 turns instrument 1 into instrument 6, and a transpose
 
 Note *n* plays entry *n* + 35 (from 0): note 1 is 856, 13 is 428, 25 is 214 and 36 is 113, and a transpose of −1 on note 1 gives 904. So with its transpose a note can reach −35 to 48. What happens beyond that is unknown.
 
-SoundMon 1's table has no entries past note 36, at least in the one build measured (*Music Mania*). Notes 37–48 read what follows it: period $0002 for odd notes, and around 14,400 for even ones, which changed between reads, so it's probably memory that changes as the replayer runs. Paula can't play faster than period 113 (below), so the odd notes sound the same as the V.2 table's; the even ones give a very low rumble. A player can reasonably use the V.2 table. The only song known to go past note 36 is *Music Mania*'s *The Short One*, which plays note 39 once.
+SoundMon 1's table has no entries past note 36, at least in the one build measured (*Music Mania*). Notes 37–48 read what follows it: period $0002 for odd notes, and around 14,400 for even ones, which changed between reads, so it's probably memory that changes as the replayer runs. Paula can't play faster than period 113.5 (below), so the odd notes sound the same as the V.2 table's; the even ones give a very low rumble. A player can reasonably use the V.2 table. The only song known to go past note 36 is *Music Mania*'s *The Short One*, which plays note 39 once.
 
 **Channels.** Song voice 1 plays on Paula channel 3, voice 2 on channel 2, voice 3 on channel 1 and voice 4 on channel 0. Channels 0 and 3 are on the left, 1 and 2 on the right.
 
 **Paula.** What a player needs of the hardware:
-- **Volume** is a byte written to each channel's volume register. Values of 64 and up play at full volume.
-- **Periods from 1 to 112** play at the rate of period 113, as fast as Paula can fetch samples. **Period 0** counts as 65,536: Paula moves on one byte about every 18 ms, so a voice at period 0 holds a level instead of sounding a tone.
+- **Volume** is a byte written to each channel's volume register. Paula uses bits 0–6: values from 64 to 127 play at full volume, and bit 7 is ignored (128 is silent).
+- **Periods from 1 to 113** play at 113.5 colour clocks per byte, as fast as Paula can fetch samples: one word per channel per scanline of 227 colour clocks. So the table's top note, 113, plays a little lower than its period says. **Period 0** counts as 65,536: Paula moves on one byte about every 18 ms, so a voice at period 0 holds a level instead of sounding a tone.
 - **New loop pointers** (LC and LEN written while a sample plays) take effect when the current block ends.
 - **The output filters:** the A500's fixed low-pass at about 4.9 kHz, and the switchable "LED" filter at about 3.3 kHz, which option 3 turns on and off.
 
