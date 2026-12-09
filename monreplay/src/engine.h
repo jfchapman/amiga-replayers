@@ -1,4 +1,4 @@
-// MONreplay: what the C API needs from a replayer (Jeroen Tel's; Maniacs of Noise's to come).
+// MONreplay: what the C API needs from a replayer (Jeroen Tel's, and the Maniacs of Noise's).
 //
 // Once a tick a replayer writes the voices' Paula registers, as the original does.
 #pragma once

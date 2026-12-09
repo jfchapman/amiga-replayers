@@ -7,6 +7,7 @@
 #include <vector>
 
 #include "jt.h"
+#include "mon.h"
 #include "paula.h"
 #include "playback.h"
 
@@ -63,6 +64,8 @@ Subsong analyse(mon::Engine &r, int number) {
 
 struct mon_module {
 	mon::JTModule song;
+	mon::MONModule mon_song;
+	bool is_mon = false;  // a Maniacs of Noise (.mon) rip, else Jeroen Tel's (.jt)
 	mon::Engine *replayer = nullptr;
 	amiga::Paula paula;
 	mon_settings settings;
@@ -75,6 +78,13 @@ struct mon_module {
 	amiga::Playback playback;
 
 	~mon_module() { delete replayer; }
+
+	mon::Engine *engine() const {
+		if (is_mon)
+			return new mon::MONReplayer(mon_song);
+		return new mon::JTReplayer(song);
+	}
+	int songs() const { return is_mon ? mon_song.songs() : song.songs(); }
 };
 
 extern "C" {
@@ -160,14 +170,17 @@ mon_module *mon_open(const void *data, size_t size, const mon_settings *settings
 		mon_default_settings(&m->settings);
 	}
 	try {
-		if (!m->song.load(static_cast<const uint8_t *>(data), size)) {
+		const uint8_t *bytes = static_cast<const uint8_t *>(data);
+		m->is_mon = m->mon_song.load(bytes, size);
+		if (!m->is_mon && !m->song.load(bytes, size)) {
 			delete m;
 			err = MON_ERROR_FORMAT;
 			return nullptr;
 		}
-		for (int n = 0; n < m->song.songs(); n++) {
-			mon::JTReplayer r(m->song);
-			const Subsong s = analyse(r, n);
+		for (int n = 0; n < m->songs(); n++) {
+			mon::Engine *r = m->engine();
+			const Subsong s = analyse(*r, n);
+			delete r;
 			if (s.audible)
 				m->subsongs.push_back(s);
 		}
@@ -176,7 +189,7 @@ mon_module *mon_open(const void *data, size_t size, const mon_settings *settings
 			err = MON_ERROR_FORMAT;
 			return nullptr;
 		}
-		m->replayer = new mon::JTReplayer(m->song);
+		m->replayer = m->engine();
 	} catch (const std::bad_alloc &) {
 		delete m;
 		err = MON_ERROR_MEMORY;
@@ -189,7 +202,8 @@ mon_module *mon_open(const void *data, size_t size, const mon_settings *settings
 
 int mon_probe(const void *data, size_t size) {
 	try {
-		return mon::JTModule::probe(static_cast<const uint8_t *>(data), size) ? 1 : 0;
+		const uint8_t *bytes = static_cast<const uint8_t *>(data);
+		return mon::MONModule::probe(bytes, size) || mon::JTModule::probe(bytes, size) ? 1 : 0;
 	} catch (const std::bad_alloc &) {
 		return 0;
 	}
@@ -197,7 +211,7 @@ int mon_probe(const void *data, size_t size) {
 
 void mon_close(mon_module *m) { delete m; }
 
-const char *mon_format(const mon_module *m) { return m ? "Jeroen Tel" : ""; }
+const char *mon_format(const mon_module *m) { return m ? (m->is_mon ? "Maniacs of Noise" : "Jeroen Tel") : ""; }
 
 int mon_subsong_count(const mon_module *m) { return m ? int(m->subsongs.size()) : 0; }
 

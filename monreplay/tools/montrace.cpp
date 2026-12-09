@@ -2,6 +2,7 @@
 // (mon-trace's traces and jtmodel.py print the same lines).
 //
 // Usage: montrace <file.jt> <song> [ticks] [--load hex] [--immediate]
+//        montrace <file.mon> <subsong from 1> [ticks]
 //        montrace <file.jt> --info
 //        montrace <file.jt> --wav <out.wav> [subsong index] [seconds] [--rate hz] [--unfiltered] [--ramp us]
 //
@@ -18,6 +19,7 @@
 #include <vector>
 
 #include "jt.h"
+#include "mon.h"
 #include "monreplay.h"
 
 static void put32(FILE *f, uint32_t v) { std::fwrite(&v, 4, 1, f); }  // little-endian hosts
@@ -119,6 +121,27 @@ int main(int argc, char **argv) {
 	}
 
 	int ticks = 1000;
+	static const char *names[] = {"LC", "LEN", "PER", "VOL", "DMA_ON", "DMA_OFF"};
+	mon::MONModule mm;
+	if (mm.load(data.data(), data.size())) {
+		// A .mon rip: song is the file's own subsong number, from 1 as the replayer's d0.
+		if (argc > 3)
+			ticks = std::atoi(argv[3]);
+		mon::MONReplayer r(mm);
+		if (!r.start(std::atoi(argv[2]) - 1)) {
+			std::fprintf(stderr, "no song %s\n", argv[2]);
+			return 1;
+		}
+		std::vector<mon::Write> out;
+		for (int t = 0; t < ticks; t++) {
+			out.clear();
+			r.tick(out);
+			std::printf("tick %d\n", t);
+			for (const mon::Write &w : out)
+				std::printf(" %d %s %X\n", w.channel, names[int(w.reg)], unsigned(w.value));
+		}
+		return 0;
+	}
 	mon::JTModule m;
 	if (!m.load(data.data(), data.size())) {
 		std::fprintf(stderr, "not a Jeroen Tel rip\n");
@@ -137,7 +160,6 @@ int main(int argc, char **argv) {
 		std::fprintf(stderr, "no song %s\n", argv[2]);
 		return 1;
 	}
-	static const char *names[] = {"LC", "LEN", "PER", "VOL", "DMA_ON", "DMA_OFF"};
 	std::vector<mon::Write> out;
 	for (int t = 0; t < ticks; t++) {
 		out.clear();

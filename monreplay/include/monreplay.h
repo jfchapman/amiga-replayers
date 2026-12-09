@@ -1,7 +1,7 @@
 /*
  * MONreplay: a renderer for the Maniacs of Noise's music on the Amiga. It plays Jeroen Tel's
- * replayer rips (.jt: Onslaught, Unreal, Stormlord, Insects in Space, Tusker); the Maniacs of Noise
- * replayer (.mon) is to follow.
+ * replayer rips (.jt: Onslaught, Unreal, Stormlord, Insects in Space, Tusker) and the Maniacs of
+ * Noise replayer's (.mon: Mazemania, Unreal's levels, Flimbo's Quest, Mysterious Worlds and others).
  *
  * Copyright (c) 2026 James Chapman. MIT licence: see LICENSE.
  *
@@ -120,7 +120,7 @@ MON_API void mon_close(mon_module *module);
 
 /* --- song information --- */
 
-/* The kind of file: "Jeroen Tel". */
+/* The kind of file: "Jeroen Tel" (.jt) or "Maniacs of Noise" (.mon). */
 MON_API const char *mon_format(const mon_module *module);
 
 /* Number of subsongs: the file's songs, in their order. Songs that can't play or play nothing are left out. */

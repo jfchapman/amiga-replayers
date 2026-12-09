@@ -8,7 +8,7 @@ Libraries for playing Amiga music formats of the late 1980s and early 1990s:
 | [SoundMonReplay](soundmonreplay/README.md) | BP SoundMon 1, 2 and 3 (Brian Postma) | *Alien Breed*, *Plexu*, *Fantasy World Dizzy* |
 | [HippelReplay](hippelreplay/README.md) | Hippel, Hippel 7V and Hippel COSO (Jochen Hippel) | *Wings of Death*, *Lethal Xcess*, *Enchanted Land* |
 | [MedleyReplay](medleyreplay/README.md) | Medley and Future Player (Paul van der Valk) | *Imploder*, *Hybris* |
-| [MONreplay](monreplay/README.md) | Jeroen Tel (Maniacs of Noise) | *Onslaught*, *Unreal*, *Stormlord* |
+| [MONreplay](monreplay/README.md) | Jeroen Tel and Maniacs of Noise | *Onslaught*, *Unreal*, *Stormlord*, *Mazemania*, *Flimbo's Quest* |
 
 Each format is described in its library's `docs` folder, in enough detail to write a player from.
 
