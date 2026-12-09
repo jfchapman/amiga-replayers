@@ -38,7 +38,7 @@ Options:
 - `-DAMIGA_REPLAYERS_TOOLS=OFF` leaves out the tools.
 - `-DAMIGA_REPLAYERS_TFMX=OFF`, `-DAMIGA_REPLAYERS_SOUNDMON=OFF`, `-DAMIGA_REPLAYERS_HIPPEL=OFF`,
   `-DAMIGA_REPLAYERS_MEDLEY=OFF` and `-DAMIGA_REPLAYERS_MON=OFF` leave out a library. AmigaReplay is only built
-  with the first four (MONreplay isn't part of it yet).
+  with all five.
 
 For a 32-bit Windows build, add `-A Win32` with a Visual Studio generator. `cmake --install build` installs the headers,
 libraries and a CMake package, so another project can use `find_package(AmigaReplayers)` and link

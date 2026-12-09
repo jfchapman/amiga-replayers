@@ -1,8 +1,9 @@
 # AmigaReplay
 
 One library for all the formats here: it finds out what kind of song it's given, and plays it with
-[TFMXreplay](../tfmxreplay/README.md), [SoundMonReplay](../soundmonreplay/README.md) or
-[HippelReplay](../hippelreplay/README.md). It includes them, so it's the only one a program needs, and the program
+[TFMXreplay](../tfmxreplay/README.md), [SoundMonReplay](../soundmonreplay/README.md),
+[HippelReplay](../hippelreplay/README.md), [MedleyReplay](../medleyreplay/README.md) or
+[MONreplay](../monreplay/README.md). It includes them, so it's the only one a program needs, and the program
 doesn't have to know about the formats: later versions can add more without changing the API.
 
 Building it is described in [the main README](../README.md).

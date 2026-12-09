@@ -12,7 +12,7 @@
 namespace amigareplay {
 
 // In the order they're tried: Hippel is last, as its songs are found by a header anywhere in the start of a file.
-static const Format *const kFormats[] = {&format_tfmx(), &format_soundmon(), &format_medley(), &format_hippel()};
+static const Format *const kFormats[] = {&format_tfmx(), &format_soundmon(), &format_medley(), &format_hippel(), &format_mon()};
 
 std::string Options::get(const Option &option) const {
 	for (const amigareplay_option *o = given_; o && o->name; o++)

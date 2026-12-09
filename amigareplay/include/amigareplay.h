@@ -1,7 +1,6 @@
 /*
- * AmigaReplay: one API for all the replayers here (TFMXreplay, SoundMonReplay, HippelReplay and
- * MedleyReplay). It finds out
- * what kind of song it's given and plays it with the right one.
+ * AmigaReplay: one API for all the replayers here (TFMXreplay, SoundMonReplay, HippelReplay,
+ * MedleyReplay and MONreplay). It finds out what kind of song it's given and plays it with the right one.
  *
  * Copyright (c) 2026 James Chapman. MIT licence: see LICENSE.
  *
@@ -224,9 +223,10 @@ AMIGAREPLAY_API void amigareplay_close(amigareplay_module *module);
 /*
  * Information by name:
  *
- *   format   the kind of song: "tfmx", "soundmon", "hippel" or "medley"
+ *   format   the kind of song: "tfmx", "soundmon", "hippel", "medley" or "mon"
  *   type     the same for display, with its version: "TFMX Pro", "BP SoundMon 2 (V.2)", "Hippel 7V COSO", "Medley",
- *            "Future Player" (Medley's compiled form: format "medley")
+ *            "Future Player" (Medley's compiled form: format "medley"), "Jeroen Tel", "Maniacs of Noise" (both
+ *            format "mon")
  *   title    the song's title, from inside the file
  *   artist   the composer, from inside the file (Future Player)
  *   message  text in the file: TFMX songs' text block, Future Player files' credits; lines separated by "\n"

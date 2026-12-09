@@ -71,7 +71,7 @@ runs until all four voices start their loop positions on the same tick again. Tw
   applies). `montrace file --info` lists the subsongs as the library finds
   them, and `montrace file --wav out.wav [subsong index] [seconds]` renders one.
 
-MONreplay isn't part of AmigaReplay (and `amigarender`) yet.
+[AmigaReplay](../amigareplay/README.md) and its `amigarender` play both formats too (format `mon`).
 
 ## Tests
 
