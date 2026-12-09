@@ -163,7 +163,7 @@ Some behaviour belongs to the programs, not the songs:
 
 ## 12. How this was measured
 
-**Method.** The original programs' replayers were run in a 68000 emulator from WinUAE savestates: Turbo Imploder 1.0, 1.9 (demo) and 3.0 Turbo, *Hybris* (the game, and the title and in-game music in Crystal Studio's and Black Knights' crack intros), and the *Imploder* animation in Defjam's intro. Each run went from just before the song started, with the program's own interrupts and operating system calls, and every Paula write was logged. The replayers were run, not disassembled. Each part of the format was then probed with patched song data and test songs written into the programs' memory, comparing the writes, and a Python model of the replayer was matched against the runs. The savestates belong to the programs and aren't distributed, so the comparisons can't be rerun without them.
+**Method.** The original programs' replayers were run in a 68000 emulator from WinUAE savestates: Turbo Imploder 1.0, 1.9 (demo) and 3.0 Turbo, *Hybris* (the game, and the title and in-game music in The Band's *Studio 24* crack intro and Black Monks' *Black Knight's New Intro*), and the *Imploder* animation in the *Power Drift +1* crack intro by Computerbrains Cracking Service & Defjam. Each run went from just before the song started, with the program's own interrupts and operating system calls, and every Paula write was logged. The replayers were run, not disassembled. Each part of the format was then probed with patched song data and test songs written into the programs' memory, comparing the writes, and a Python model of the replayer was matched against the runs. The savestates belong to the programs and aren't distributed, so the comparisons can't be rerun without them.
 
 A match there means that MedleyReplay sends Paula what the original does. For the sound itself, **WinUAE recordings** of the programs (48 kHz, no filter, no interpolation) were compared with renders, tick by tick, by level and spectrum in third-octave bands from 25 Hz to 5 kHz.
 
@@ -172,7 +172,7 @@ A match there means that MedleyReplay sends Paula what the original does. For th
 | Reference | Result |
 |---|---|
 | Turbo Imploder 1.0 and 3.0 Turbo | Exact over 3,000 ticks, apart from the program's fade-in |
-| *Hybris* title (the game; Crystal Studio's intro) | Exact over 3,000 ticks: period and volume on all four voices, and sample starts |
+| *Hybris* title (the game; *Studio 24*) | Exact over 3,000 ticks: period and volume on all four voices, and sample starts |
 | *Hybris* in-game (the game) | Exact over 3,000 ticks on the three music voices |
 | Imploder 1.9 demo, *Imploder* animation | Exact over 3,000 ticks apart from two ticks and one tick at their very start |
 | Envelopes | Exact on 80 random envelopes, with random note lengths |
@@ -180,7 +180,7 @@ A match there means that MedleyReplay sends Paula what the original does. For th
 
 **Listening.** Blind tests were made from seven recordings: Turbo Imploder 1.0's and the 1.9 demo's tunes, the *Imploder* animation, and *Hybris*'s title and in-game music, both from the game and from the DRD Jukebox disk. Each file is made of random 3–9 second stretches taken in turn from the recording and from MedleyReplay, joined with 20 ms crossfades, both sides high-passed alike where the recording had a DC offset. No joins could be heard.
 
-The DRD Jukebox disk, like the crack intros, plays the songs once per video frame (49.92 Hz) rather than at their tempo, so its recording was compared with renders ticking at that rate. Black Knights' intro also skips frames and changes voice 2, so it wasn't used for the results.
+Dreamdealers' *Jukebox* music disk, like the crack intros, plays the songs once per video frame (49.92 Hz) rather than at their tempo, so its recording was compared with renders ticking at that rate. *Black Knight's New Intro* also skips frames and changes voice 2, so it wasn't used for the results.
 
 ## 13. Open questions
 

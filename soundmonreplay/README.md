@@ -64,7 +64,7 @@ The header documents the rest:
 
 ## Status
 
-Compared against the original replayers (Plexu's V.2 build, Taipan's V.3 build, Music Mania's
+Compared against the original replayers (Plexu's V.2 build, *Orchestral Delight*'s V.3 build, Music Mania's
 SoundMon 1 build):
 
 - **Test songs:** every feature test song matches exactly.

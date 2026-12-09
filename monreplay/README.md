@@ -75,7 +75,7 @@ section describes the method.
 
 Compared against the original replayers, every Paula write on every tick:
 
-- *Onslaught*'s three songs (the game, and the DRD Jukebox and Razor 1911 music disks), *Unreal*'s title,
+- *Onslaught*'s three songs (the game, Dreamdealers' *Jukebox* music disk and Razor 1911's), *Unreal*'s title,
   menu and highscore music, *Stormlord*'s five songs and its title music, *Insects in Space*, and *Tusker*'s
   title and in-game music (Razor 1911's *Maniacs of Noise Musicpack #1*): exact over a full loop of each,
   or up to the end of the songs that stop.

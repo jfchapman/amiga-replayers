@@ -103,9 +103,9 @@ Compared against the original replayers:
   ticks (about 3 minutes), and the five longest over 30,000. The other two are birdfx's forests (see
   below).
 - **Future Player:** Turbo Imploder 1.0 and 3.0 Turbo, *Hybris*'s title and in-game music, the Imploder
-  1.9 demo, and the *Imploder* animation in Defjam's crack intro, from savestates of the programs
-  themselves. The first four match exactly over 3,000 ticks; the last two differ for one or two ticks at
-  their very start.
+  1.9 demo, and the *Imploder* animation in the *Power Drift +1* crack intro (Computerbrains Cracking
+  Service & Defjam), from savestates of the programs themselves. The first four match exactly over 3,000
+  ticks; the last two differ for one or two ticks at their very start.
 - **Recordings:** WinUAE recordings of 29 Medley songs and 5 Future Player songs match in level and tone
   (gains within 0.5 dB, most within 0.1, and median band differences 0.1–2.5 dB). Loop lengths match to
   the millisecond. *Hybris*'s title music differs in tone in the game's own recording (about 5 dB per
@@ -121,8 +121,8 @@ Known differences from the Amiga:
   command that halts a voice (until the program releases it) halts it for good here. None of modland's
   songs reach that command.
 - Songs play at their own tempo. Music disks and crack intros often play them once per video frame
-  (49.92 Hz) instead, which changes their speed: *Hybris*'s in-game song runs about 13% faster on the DRD
-  Jukebox disk, and its title 3% slower.
+  (49.92 Hz) instead, which changes their speed: *Hybris*'s in-game song runs about 13% faster on
+  Dreamdealers' *Jukebox* music disk, and its title 3% slower.
 
 *The Third Wave* copier's two files and *Imploder drums* and *Imploder tune* haven't been checked, as their
 original programs weren't available. They play with the Imploders' replayer.

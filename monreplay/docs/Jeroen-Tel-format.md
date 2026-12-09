@@ -196,7 +196,7 @@ here it is silent.
 ## How it was measured
 
 The original replayers were run, without reading their code, from WinUAE savestates of the games (*Onslaught*,
-*Unreal*, *Stormlord*, *Insects in Space*), of the DRD Jukebox music disk, and of Razor 1911's *Maniacs of
+*Unreal*, *Stormlord*, *Insects in Space*), of Dreamdealers' *Jukebox* music disk, and of Razor 1911's *Maniacs of
 Noise Musicpack #1*, which has the *Tusker* songs and *Stormlord*'s title music. Their Paula writes were
 logged per tick. Patched songs (hand-made patterns, instruments and order lists in the games' memory)
 settled the rules one at a time. Every rule here was checked that way, and the library matches the
