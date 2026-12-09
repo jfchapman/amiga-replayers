@@ -102,7 +102,16 @@ The `.mon` replayer, compared the same way (every voice's period, volume, LC, LE
   [docs/MON-format.md](docs/MON-format.md), are Conspiracy's crack intro, which plays its song at 5/6
   speed, and the first tick of one song, from state its savestate left behind.
 - Every one of modland's 28 `.mon` files loads and gives its subsongs, lengths and loops.
-- Not yet listened to against recordings.
+- **Recordings:** WinUAE recordings of 18 songs from all three builds (music disks, *Rubicon* and
+  *Unreal*) fit the library's output at −8 to −30 dB per side, with no timing drift. A blind listening
+  test, splicing recordings and the library's output together, found no audible joins in any of them
+  (287 joins). Details are in [docs/MON-format.md](docs/MON-format.md).
+
+Known differences from the Amiga (`.mon`):
+- Every song plays at 49.9204 Hz, the PAL frame rate. *Unreal* plays its flying level at 50.0804 Hz, so
+  that song plays 0.3% slower than in the game.
+- Conspiracy's crack intro plays its song at 5/6 speed; the library plays it at full speed, as the
+  file and two trainers with the same song do.
 
 Known differences from the Amiga (`.jt`):
 - Every song plays at 49.9204 Hz, the PAL frame rate. *Unreal*'s title screen runs at 50.000 Hz and its

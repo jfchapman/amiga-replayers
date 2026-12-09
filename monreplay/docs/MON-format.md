@@ -178,3 +178,29 @@ ticks (four minutes) in 91 of the 94 subsongs in those savestates. The others:
 - Conspiracy's intro, at 5/6 speed (above).
 - The first tick of *Mysterious Worlds*' space music (both copies), from state the savestate left
   behind; exact from the second tick on.
+
+### Recordings
+
+WinUAE recordings (no filter, no interpolation, 48 kHz) of 18 songs were compared with the library's
+output: *Mysterious Worlds*' end music (Scoopex), *Rubicon*'s title music (the game) and end music
+(*Musicpack #3*), *Chinese Chess*' title music (Scoopex), *Dragon Wars*' four long in-game tunes
+(*Musicpack #3*'s copy has all five), *Unreal*'s level 2 and *Mazemania*'s first song (Scoopex), three of
+*Lord of the Rings*' in-game sounds, *Flimbo's Quest*'s title and game-over music (*Musicpack #2*), and
+*Unreal*'s level 1 music from three sources: *Musicpack #2* and Scoopex (modland's `unreal level 1.mon`)
+and the game's flying level (`unreal flying.mon`, a slightly different rip of the same song). They cover
+all three builds, including the moments the rules above came from (slides carried into the next note, F3
+and F4, byte-wrapped tables, periods below 0).
+
+- **Fit.** With 20 Hz–5 kHz band limits and each voice fitted with its own time offset (`voicefit.js`
+  in `tests/wav`), the residual is −12 to −30 dB per side in builds A and B and −8 to −16 dB in build C,
+  with no timing drift. With one offset per side the left side fits less well in some songs (−3 to
+  −8 dB): the original writes the voices at slightly different moments in the frame, while the library
+  writes all four at once.
+- **Blind listening.** Each recording and the library's output were spliced together in random
+  stretches of 3–9 seconds (1–2 seconds for the five-second game-over jingle), with crossfades at the
+  joins. No join could be heard in any of the 18 songs (287 joins).
+- **Frame rate.** *Unreal* plays its flying level at 50.0804 Hz, 0.32% faster than the library's PAL
+  frame rate, so the game's recording drifts a second ahead over five minutes. Its splice was made from a
+  build of the library ticking at 50.0804 Hz; the library itself plays every song at 49.92 Hz.
+- *Blah Blah 3*'s copy of *Flimbo's Quest* isn't a useful reference: the music disk fades the title music
+  in over about 80 seconds, outside the replayer.
