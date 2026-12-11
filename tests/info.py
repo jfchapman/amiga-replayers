@@ -11,7 +11,7 @@ rules, subsongs or lengths changed shows up even when the change was meant to al
 expected change in a song can't hide an unexpected one.
 
 With modland's folder layout, the Amiga formats are under TFMX, BP SoundMon 1-3, Hippel, Hippel 7V,
-Hippel COSO, Hippel ST, Hippel ST COSO, Medley, Future Player, Jeroen Tel and Maniacs Of Noise.
+Hippel COSO, Hippel ST, Hippel ST COSO, Medley, Future Player, Jeroen Tel, Maniacs Of Noise and FredMon.
 """
 import argparse
 import difflib

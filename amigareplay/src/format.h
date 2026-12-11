@@ -79,6 +79,7 @@ const Format &format_soundmon();
 const Format &format_hippel();
 const Format &format_medley();
 const Format &format_mon();
+const Format &format_fred();
 
 // The settings every library has, in its own struct.
 template <typename Settings>

@@ -9,6 +9,7 @@ Libraries for playing Amiga music formats of the late 1980s and early 1990s:
 | [HippelReplay](hippelreplay/README.md) | Hippel, Hippel 7V and Hippel COSO (Jochen Hippel) | *Wings of Death*, *Lethal Xcess*, *Enchanted Land* |
 | [MedleyReplay](medleyreplay/README.md) | Medley and Future Player (Paul van der Valk) | *Imploder*, *Hybris* |
 | [MONreplay](monreplay/README.md) | Jeroen Tel and Maniacs of Noise | *Onslaught*, *Unreal*, *Stormlord*, *Mazemania*, *Flimbo's Quest* |
+| [FredReplay](fredreplay/README.md) | Fred Editor (Frederic Hahn and Julien Clermonte) | *Fuzzball*, *Ilyad* |
 
 Each format is described in its library's `docs` folder, in enough detail to write a player from.
 
@@ -37,14 +38,14 @@ Options:
 - `-DAMIGA_REPLAYERS_SHARED=ON` builds shared libraries (DLL / .so / .dylib).
 - `-DAMIGA_REPLAYERS_TOOLS=OFF` leaves out the tools.
 - `-DAMIGA_REPLAYERS_TFMX=OFF`, `-DAMIGA_REPLAYERS_SOUNDMON=OFF`, `-DAMIGA_REPLAYERS_HIPPEL=OFF`,
-  `-DAMIGA_REPLAYERS_MEDLEY=OFF` and `-DAMIGA_REPLAYERS_MON=OFF` leave out a library. AmigaReplay is only built
-  with all five.
+  `-DAMIGA_REPLAYERS_MEDLEY=OFF`, `-DAMIGA_REPLAYERS_MON=OFF` and `-DAMIGA_REPLAYERS_FRED=OFF` leave out a library.
+  AmigaReplay is only built with all six.
 
 For a 32-bit Windows build, add `-A Win32` with a Visual Studio generator. `cmake --install build` installs the headers,
 libraries and a CMake package, so another project can use `find_package(AmigaReplayers)` and link
 `AmigaReplayers::amigareplay`, which includes the others, or `AmigaReplayers::tfmxreplay`,
-`AmigaReplayers::soundmonreplay`, `AmigaReplayers::hippelreplay`, `AmigaReplayers::medleyreplay` or
-`AmigaReplayers::monreplay`.
+`AmigaReplayers::soundmonreplay`, `AmigaReplayers::hippelreplay`, `AmigaReplayers::medleyreplay`,
+`AmigaReplayers::monreplay` or `AmigaReplayers::fredreplay`.
 
 Without CMake, with GNU make and gcc or clang: `make` (static libraries and tools) or `make shared`.
 

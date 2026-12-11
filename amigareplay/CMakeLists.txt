@@ -1,6 +1,6 @@
 # The replayers are built in, so that this one library is all that a program needs.
 set(SOURCES)
-foreach(REPLAYER hippelreplay medleyreplay monreplay soundmonreplay tfmxreplay)
+foreach(REPLAYER fredreplay hippelreplay medleyreplay monreplay soundmonreplay tfmxreplay)
 	get_target_property(FILES ${REPLAYER} SOURCES)
 	foreach(FILE ${FILES})
 		get_filename_component(FILE ${PROJECT_SOURCE_DIR}/${REPLAYER}/${FILE} ABSOLUTE)
@@ -12,6 +12,7 @@ list(REMOVE_DUPLICATES SOURCES)
 replay_library(amigareplay PREFIX AMIGAREPLAY
 	SOURCES
 		src/amigareplay.cpp
+		src/format_fred.cpp
 		src/format_hippel.cpp
 		src/format_medley.cpp
 		src/format_mon.cpp
@@ -19,7 +20,7 @@ replay_library(amigareplay PREFIX AMIGAREPLAY
 		src/format_tfmx.cpp
 		${SOURCES}
 )
-target_include_directories(amigareplay PRIVATE ../hippelreplay/include ../medleyreplay/include ../monreplay/include ../soundmonreplay/include ../tfmxreplay/include)
+target_include_directories(amigareplay PRIVATE ../fredreplay/include ../hippelreplay/include ../medleyreplay/include ../monreplay/include ../soundmonreplay/include ../tfmxreplay/include)
 
 if(AMIGA_REPLAYERS_TOOLS)
 	add_executable(amigarender tools/amigarender.c)

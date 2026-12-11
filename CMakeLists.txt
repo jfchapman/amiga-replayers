@@ -14,6 +14,7 @@ option(AMIGA_REPLAYERS_SOUNDMON "Build SoundMonReplay" ON)
 option(AMIGA_REPLAYERS_HIPPEL "Build HippelReplay" ON)
 option(AMIGA_REPLAYERS_MEDLEY "Build MedleyReplay" ON)
 option(AMIGA_REPLAYERS_MON "Build MONreplay" ON)
+option(AMIGA_REPLAYERS_FRED "Build FredReplay" ON)
 
 set(CMAKE_CXX_STANDARD 17)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -46,9 +47,12 @@ endif()
 if(AMIGA_REPLAYERS_MON)
 	add_subdirectory(monreplay)
 endif()
+if(AMIGA_REPLAYERS_FRED)
+	add_subdirectory(fredreplay)
+endif()
 # The library that plays them all needs them all.
 if(AMIGA_REPLAYERS_TFMX AND AMIGA_REPLAYERS_SOUNDMON AND AMIGA_REPLAYERS_HIPPEL AND AMIGA_REPLAYERS_MEDLEY
-	AND AMIGA_REPLAYERS_MON)
+	AND AMIGA_REPLAYERS_MON AND AMIGA_REPLAYERS_FRED)
 	add_subdirectory(amigareplay)
 endif()
 
