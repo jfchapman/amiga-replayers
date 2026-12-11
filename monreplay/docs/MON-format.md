@@ -204,3 +204,7 @@ and F4, byte-wrapped tables, periods below 0).
   build of the library ticking at 50.0804 Hz; the library itself plays every song at 49.92 Hz.
 - *Blah Blah 3*'s copy of *Flimbo's Quest* isn't a useful reference: the music disk fades the title music
   in over about 80 seconds, outside the replayer.
+
+---
+
+This documentation was generated using AI development tools (Claude Code by Anthropic).

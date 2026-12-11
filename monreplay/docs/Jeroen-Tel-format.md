@@ -201,3 +201,7 @@ Noise Musicpack #1*, which has the *Tusker* songs and *Stormlord*'s title music.
 logged per tick. Patched songs (hand-made patterns, instruments and order lists in the games' memory)
 settled the rules one at a time. Every rule here was checked that way, and the library matches the
 originals on every tick of a full loop of every song in those savestates.
+
+---
+
+This documentation was generated using AI development tools (Claude Code by Anthropic).
