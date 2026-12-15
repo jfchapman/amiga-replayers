@@ -63,10 +63,16 @@ private:
 		bool scan = false, scan_hold = false;
 		int scan_sample = 0, scan_at = 0, scan_len = 0, scan_step = 0, scan_delay = 0, scan_wait = 0;
 		uint16_t per = 0;
+		// .hip: each voice has its own track position and row (Rules::hip)
+		int pos = 0, row = 0;
+		bool check = true;   // a note 1 on this row moves the voice on to its next track row
+		bool fetched = false;  // the track row was fetched on this row (not at the start): $80 ends the song
 	};
 
 	void do_row();
+	void do_row_voices();
 	void next_pos();
+	void advance(Voice &v);
 	void do_voice(Voice &v);
 	void start_note(Voice &v, int note, int inst, bool keep);
 	void start_sample(Voice &v, int n);
@@ -75,6 +81,9 @@ private:
 	int period(int idx) const;
 	Block block(int n, uint32_t bytes, int words) const;
 	const Sample &sample(int n) const;
+	bool ssmp(int n) const;
+	int scan_delay(int d) const;
+	void set_loop(Voice &v, const Block &now, const Block &next);
 
 	const Module &m_;
 	Song song_;
@@ -83,6 +92,7 @@ private:
 	uint32_t random_ = 1;
 	int pos_ = 0, row_ = 0, count_ = 0;
 	bool stop_next_ = false, stopped_ = false;
+	bool note_flag_ = false;  // .hip: voice 0 started a note on this tick
 	RowEvent row_event_;
 };
 

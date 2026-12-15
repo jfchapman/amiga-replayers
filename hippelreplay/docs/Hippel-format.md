@@ -165,7 +165,7 @@ Three bytes per voice, voice 1 first (voices 1 and 4 play on the left, 2 and 3 o
 
 **Transpose** applies on every tick, so a note still playing when a new track row starts takes the new row's transpose.
 
-**Sound transpose $80** on any voice ends the song: from that track row's second tick every voice is silent, and nothing more is played. This is how a subsong plays only once.
+**Sound transpose $80** ends the song: from that track row's second tick every voice is silent, and nothing more is played. This is how a subsong plays only once. The `.hip` replayers test it when a voice moves on to a track row (§5.2), so a $80 in the subsong's first track row, which is read when the song starts, doesn't end it there: it's added to the instrument numbers until the song comes back to that row. HippelReplay tests it on every row for COSO and 7-voice songs, which weren't measured this way.
 
 **COSO rules: sound transposes above $80** are commands, and the voice keeps the sound transpose it had. They're read on every row:
 
@@ -180,10 +180,10 @@ Levels are used for fades written into the track rows (FA F8 F5 F3 F1 F0 in, F2 
 
 | Note | Meaning |
 |---|---|
-| 0 | Nothing. If the info byte isn't 0, it's a parameter for the next row |
-| 1 | On voice 1, a **pattern break**: the next track row starts on this row, for every voice. Elsewhere, nothing |
+| 0, $80 | Nothing. If the info byte isn't 0, it's a parameter for the next row |
+| 1, $81 | A **pattern break**: the voice moves on to its next track row, and plays that row's row 0 on this tick |
 | $02–$7F | A note |
-| $80–$FF | **Legato:** the pitch changes to the note (bits 0–6), and the sample and both sequences carry on |
+| $82–$FF | **Legato:** the pitch changes to the note (bits 0–6), and the sample and both sequences carry on |
 
 **Info byte**, on a row with a note: bits 0–4 are the instrument (the sound transpose is added), and bits 5 and 6 ask for the parameter *P*:
 
@@ -196,6 +196,8 @@ Levels are used for fades written into the track rows (FA F8 F5 F3 F1 F0 in, F2 
 
 After row 31, or a break, comes the next track row.
 
+**Each voice has its own track position and row** in the `.hip` replayers: a break moves only the voice it's on, and each voice moves on after its own row 31. A row 0 reached that way isn't tested for a break, so a note 1 there plays as a note (period index 1); the song's very first row is tested. Songs write their breaks in every voice on the same row, which keeps the voices together. HippelReplay keeps one position for all the voices of COSO and 7-voice songs, where a break on voice 1 moves every voice on and a note 1 elsewhere is nothing (not measured).
+
 ---
 
 ## 6. Instruments
@@ -207,7 +209,7 @@ A note's instrument number, info bits 0–4 plus the sound transpose, is the num
 | Byte | Field |
 |---|---|
 | 0 | Speed: ticks per step (0 = 256) |
-| 1 | Frequency sequence. COSO rules: bit 7 = **keep the sound** |
+| 1 | Frequency sequence. COSO rules: bit 7 = **keep the sound**. The `.hip` replayers take all 8 bits as the number |
 | 2 | Vibrato speed |
 | 3 | Vibrato depth |
 | 4 | Vibrato delay in ticks |
@@ -215,11 +217,11 @@ A note's instrument number, info bits 0–4 plus the sound transpose, is the num
 
 | Command | Meaning |
 |---|---|
-| `E0 n` | Go to byte *n* of the sequence, on the same tick |
+| `E0 n` | Go to byte *n* of the sequence, on the same tick. Older `.hip` builds: byte *n* and 63. A jump to itself hangs every build |
 | `E1` | End: the volume stays |
-| `E8 n` | Hold the volume for *n* + *speed* − 1 ticks, counting this one |
+| `E8 n` | Hold the volume for *n* + *speed* − 1 ticks, counting this one. If that's 0 (`E8 0` at speed 1), the next byte is read on the same tick |
 
-A note starts the sequence at byte 5, and its first step is played on the note's tick.
+A note starts the sequence at byte 5. Its first step is played on the note's tick when a sample starts on that tick, which is what instruments do: starting a sample restarts the volume sequence (§6.2). In the `.hip` replayers a note whose frequency sequence doesn't start a sample on its first tick has its first step *speed* ticks later, as after a kept sound. The older `.hip` builds also turn the voice's DMA off at a note, so such a note is silent until a sample starts.
 
 **Keep the sound** (byte 1 bit 7, in 36 COSO files): the note restarts only the volume sequence and the vibrato. The frequency sequence, and so the sample, carries on. The first volume step then comes *speed* ticks after the note, not at once.
 
@@ -231,23 +233,26 @@ One pitch per tick. Commands are carried out on the way to it, on the same tick:
 |---|---|
 | $00–$7F | Pitch, added to the note and transpose |
 | $80–$DF | Fixed pitch: the low 7 bits are the period table index (§7.1), whatever the note |
-| `E0 n` | Go to byte *n* of the sequence |
+| `E0 n` | Go to byte *n* of the sequence. Older `.hip` builds: byte *n* and 63. The `.hip` replayers except 2708 don't test for `E0` again after a jump: an `E0` there is a fixed pitch |
 | `E1` | End: the pitch stays |
 | `E2 s` | Start sample *s* |
 | `E3 a b` | Vibrato speed *a* and depth *b* (§7.2) |
-| `E4 s` | Switch to sample *s* without a restart: its loop follows when the current block ends |
+| `E4 s` | Switch to sample *s* without a restart: its loop follows when the current block ends (below) |
 | `E5 s A B C D` | Start a scan of sample *s* (§6.4). 2708 and COSO rules |
+| `E5 s n` | Newer `.hip` builds (2604, 2818): start sample *s* at *n* × *L* bytes in, *L* words long, where *L* is its loop length in words; its loop is *L* words at the loop offset from there |
 | `E6 B C D` | Change the scan. 2708 and COSO rules |
 | `E7 s` | Older rules: **go to frequency sequence** *s*. Others: start sample *s*, unless it's already playing (below) |
-| `E8 n` | Hold the pitch for *n* ticks, counting this one |
-| `E9 s n` | Start part *n* of sample *s* (§6.5). All but the older rules |
+| `E8 n` | Hold the pitch for *n* ticks, counting this one. `E8 0` holds none: the next byte is read on the same tick |
+| `E9 s n` | Start part *n* of sample *s* (§6.5). All but the older rules. Newer `.hip` builds, on a sample without the `SSMP` header: start again what the loop registers hold, without restarting the volume sequence |
 | `EA n` | Vary the volume at random (§8.4). 7 voices |
 
 **Starting a sample** turns the channel's DMA off and on (LC and LEN = the whole sample), sets its loop, restarts the volume sequence at byte 5, and ends any scan. The vibrato carries on.
 
-**`E4 s`** writes LC and LEN without touching DMA, and Paula takes them when the block it's playing ends; whatever they hold then is what loops. What is written depends on the build: the 2708 build writes sample *s*'s start and whole length, once; the newer build writes its loop, on every tick. HippelReplay writes the loop under every rule. The two differ only for a sample whose loop isn't the whole sample, and no song plays `E4` on one: the only such `E4`s are in frequency sequence 24 of the *Wings of Death* intro and title rips, which no instrument uses.
+**`E4 s`** writes LC and LEN without touching DMA, and Paula takes them when the block it's playing ends; whatever they hold then is what loops. What is written depends on the build: the 2708 build writes sample *s*'s start and whole length; the older builds write that, and then its loop on the next tick; the newer builds (2604, 2818) write its loop, and then read the next byte as a pitch, whatever it is; build 2320 has no `E4` and reads it as a fixed pitch. HippelReplay does the same for each `.hip` build, and writes the loop for COSO songs. The builds differ only for a sample whose loop isn't the whole sample, and no song plays `E4` on one: the only such `E4`s are in frequency sequence 24 of the *Wings of Death* intro and title rips, which no instrument uses.
 
-**`E7 s`** remembers the sample it started, per voice, and doesn't restart the same one again; it still ends a running scan. `E2` clears the memory. `E5` counts as having started its sample under the 2708 rules, and leaves the memory as it was under the COSO rules.
+**`E7 s`** remembers the sample it started, per voice, and doesn't restart the same one again; it still ends a running scan, and in the `.hip` replayers it restarts the volume sequence all the same. `E2` clears the memory. In the `.hip` replayers the memory is a byte, $FF when cleared, so `E7 $FF` then starts nothing. `E5` counts as having started its sample under the 2708 rules, and leaves the memory as it was under the COSO rules.
+
+**Sample numbers past the count** read a header from whatever follows the last one in the `.hip` replayers (the sample data, or zeros past the end of the file: a length of 0, which is 65,536 words). HippelReplay does the same for `.hip` files and plays silence for COSO ones.
 
 ### 6.3 Loops
 
@@ -255,7 +260,7 @@ When a sample starts, its loop (LC and LEN) is written straight after under the 
 
 ### 6.4 Sample scans
 
-`E5 s A B C D` plays a moving window of a sample: *A*, *B* and *C* are words (*C* signed) and *D* a byte. The sample starts at word *A* with a loop of *B* words there, and every *D* + 1 ticks the window moves by *C* words. If the next position would put the window outside the sample, the window is written once more where it is, and the scan stops.
+`E5 s A B C D` plays a moving window of a sample: *A*, *B* and *C* are words (*C* signed) and *D* a byte. The sample starts at word *A* with a loop of *B* words there, and every *D* + 1 ticks the window moves by *C* words. If the next position would put the window outside the sample, the window is written once more where it is, and the scan stops. In the 2708 build *A* = $FFFF starts at the end of the sample, and the delay is counted down as a signed byte, so a *D* above $80 moves the window on every tick.
 
 `E6 B C D` gives a running scan a new window length, step and delay. It carries on from where it is, with its first step *D* + 1 ticks later. Without a running scan it does nothing.
 
@@ -296,7 +301,15 @@ The table index is (note + transpose + pitch) and $7F, or a fixed pitch's low 7 
 
 One variant of the 2708 build, in a rip of the *Wings of Death* intro that modland keeps under Hippel ST, carries on upwards instead of repeating 113 at 48–59: `107 101 95 90 85 80 76 72 68 64 60 57`. It holds those values as words 48 bytes before the tag, where the other 2708 rips hold twelve 113s. That file is the Atari ST song with an Amiga replayer in front, which doesn't play it as written: the ST original needs periods below what Paula can play on most Amigas, and its own vibrato and slides. HippelReplay recognises the variant by those values and refuses the file.
 
-Nothing is clamped. Past its table a replayer reads its own memory: the words 0, 1, 1, an address, and then the song from its tag. Only a handful of songs get there audibly, for a few ticks. Most of those notes read the period 0, which Paula counts as 65,536: the voice holds a level for those ticks instead of sounding a tone. This was checked with *a scape of fire* from *Wings of Death*: its replayer writes period 0 for four ticks every 2.56 s from 3:32, the game writes a long period there (it reads different memory past its table), and a WinUAE recording of a player that writes period 0 at the same ticks has no tone there, as the game hasn't. Paula fetches at most one word per voice per scanline of 227 colour clocks, so no period plays faster than 113.5: the table's 113 (index 47, repeated at 48–59) plays as 113.5, and so do periods from 1 to 112. A WinUAE recording of a test song at period 113 has exactly that pitch, and a sample of length 0 (65,536 words) lasts exactly that long.
+Nothing is clamped. Past its table a replayer reads its own memory, then the song from its tag. What comes first was measured for each `.hip` build:
+
+| Builds | Words after the table |
+|---|---|
+| 2262, 2278, 2320, 2366, 2402, 2446, 2470, 2604 | *f*, 1, 1, *a* |
+| 2636, 2640, 2818 | *f*, 1, 1, *a*, 0 |
+| 2708 | 0, 0, 0 |
+
+*f* is 1 on a tick when voice 1 starts a note and 0 otherwise. *a* is the low word of the subsong table's address, which depends on where the song was loaded: HippelReplay takes it as loaded at a 64 KB boundary. For COSO and 7-voice songs HippelReplay reads 0, 1, 1, 0 and 18 words of the song, then 0. Only a handful of songs get there audibly, for a few ticks. Most of those notes read the period 0, which Paula counts as 65,536: the voice holds a level for those ticks instead of sounding a tone. This was checked with *a scape of fire* from *Wings of Death*: its replayer writes period 0 for four ticks every 2.56 s from 3:32, the game writes a long period there (it reads different memory past its table), and a WinUAE recording of a player that writes period 0 at the same ticks has no tone there, as the game hasn't. Paula fetches at most one word per voice per scanline of 227 colour clocks, so no period plays faster than 113.5: the table's 113 (index 47, repeated at 48–59) plays as 113.5, and so do periods from 1 to 112. A WinUAE recording of a test song at period 113 has exactly that pitch, and a sample of length 0 (65,536 words) lasts exactly that long.
 
 ### 7.2 Vibrato
 
@@ -304,11 +317,11 @@ A position *p* moves between 0 and a top, from the note on. It starts at *depth*
 
 | Rules | Top | Turns at the top when | Period offset |
 |---|---|---|---|
-| Older, newer | 2 × depth | *p* ≥ top | (*p* − depth) × unit, where unit is 16, 8, 4, 2 for index octaves 0–3 and 1 above |
+| Older, newer | (2 × depth) and 255 | *p* ≥ top | (*p* − top / 2) × unit, where unit is 16, 8, 4, 2 for index octaves 0–3 and 1 above |
 | 2708 | 2 × depth | *p* > top | *p* − depth |
 | COSO | depth | *p* > top | ((*p* − depth / 2) × period) >> 10, rounded down, on the table's period; none if depth is 0 |
 
-So with the older and newer rules the offset stays at its lowest for two ticks but turns at its highest at once, and with the others it stays two ticks at both ends.
+So with the older and newer rules the offset stays at its lowest for two ticks but turns at its highest at once, and with the others it stays two ticks at both ends. In the older and newer builds *p* is a byte: it starts at the whole depth byte, and on the way up it wraps round at 256 before it's compared with the top. A depth of $80 or more therefore starts far from the centre (depth $80: 127 units up).
 
 Under the 2708 rules, bit 7 of the speed means half rate: the position moves on every other tick only, the first one skipped. `E3` changes only the speed and the depth, not the position or the direction.
 
@@ -362,9 +375,9 @@ The volume of the tick it's read on becomes volume × (*L* − *r*) / 256, where
 
 1. Under the older rules, loops left over from the last tick's sample starts are written.
 2. If the song has ended (§5.1), every voice gets volume 0 and DMA off, and that's all.
-3. The row counter steps. When it runs out it's reloaded with the speed, and a row is read:
-   - if voice 1 has a note 1 there, play moves to the next track row's row 0;
-   - then, for each voice in turn: the transpose, the sound transpose or its command, and the note.
+3. The row counter steps. When it runs out it's reloaded with the speed, and a row is read, for each voice in turn (§5.2):
+   - a note 1 moves the voice on to its next track row's row 0;
+   - the transpose, the sound transpose or its command, and the note.
 4. For each voice that has played a note:
    - the frequency sequence;
    - the scan, unless a sample started on this tick;
@@ -377,7 +390,7 @@ The volume of the tick it's read on becomes volume × (*L* − *r*) / 256, where
 
 | Rules | Differences |
 |---|---|
-| Older | `E7` goes to a sequence; no `E5`, `E6`, `E9` or info bit $40; the first row comes *speed* − 1 ticks in; loops a tick late |
+| Older | `E7` goes to a sequence; no `E5`, `E6`, `E9` or info bit $40; the first row comes *speed* − 1 ticks in; loops a tick late; `E0` stays within 64 bytes; a note turns DMA off |
 | Newer | `E7` starts samples; `E9`; info bit $40 |
 | 2708 | As newer, plus scans, and its own vibrato |
 | COSO | As newer, plus scans; vibrato and slide in proportion to the period; kept sounds; levels and speed changes in the track rows |
@@ -417,7 +430,8 @@ A match there means that HippelReplay sends Paula what the original does. For th
 
 | Reference | Result |
 |---|---|
-| The `.hip` files' own replayers | All 139 subsongs exact over 1,500 ticks (30 seconds): period, volume, sample starts, loops and DMA. 134 are exact over 6,000 ticks. Of the others, three read past the period table and two are broken subsong entries. *Grand Monster Slam* in modland's Hippel ST folder, an Amiga rip, is exact over the whole song (17,000 ticks) |
+| The `.hip` files' own replayers | All 139 subsongs exact over 1,500 ticks (30 seconds): period, volume, sample starts, loops and DMA. 138 are exact over 6,000 ticks; *Crazy Comets* differs in the periods a silent voice reads past the table. *Grand Monster Slam* in modland's Hippel ST folder, an Amiga rip, is exact over the whole song (17,000 ticks) |
+| The sweep | 2,460 test songs, each written behind the code of all 13 `.hip` builds and played by that build: every pattern, sequence and track-row byte, with parameters at their edges, subsong entries, sample headers. Every difference left is a 2708 command byte that runs off the end of its command table (§13), or a register no voice plays (DMA off, or a loop before any sample has started) |
 | Game savestates, 4 voices | 13 savestates exact over 3,000 ticks, in periods and volumes: *A Prehistoric Tale* (4), *Ghost Battle* (3), *Astaroth* (2), *Return of Medusa* (2), *Enchanted Land*, *Lethal Xcess*. The seven *Wings of Death* levels: the same periods and sample data as the game's replayer on its three music voices, and the same volumes up to the game's volume setting for each level, over 3,000 ticks |
 | 7 voices, direct | The three direct voices exact: *Amberstar*'s and *Lethal Xcess*'s intros from their games over 8,000 ticks, and two other rips over 10,000 or more |
 | 7 voices, mix | Sample for sample apart from single samples now and then (§13), and from notes already playing when one of the savestates was taken |
@@ -434,6 +448,9 @@ A match there means that HippelReplay sends Paula what the original does. For th
 - **The mix position above the mixing rate:** it gains 1/2048 of a sample now and then, which changes single samples of the mix.
 - **`EA`'s random numbers:** their range is measured, not how they're made.
 - **`E5` and `E7`'s memory in 4-voice COSO songs** (§6.2): measured with 7 voices only.
+- **The sweep's findings in COSO and 7-voice songs:** no `.hip` file carries those replayers, and the games' own can't be given test songs, so HippelReplay keeps what was measured on their songs (one track position for all voices, the end test on every row, no byte wrap in the vibrato).
+- **Bytes the 2708 build has no command for** (volume sequence $E2–$FF other than `E8`, frequency sequence $EA–$FF): they run off the end of its command table, and crash it or jump into other code. Frequency sequence numbers past the count and `E6` in the newer builds are similar.
+- **The words past the period table** are the replayer's own variables: those of §7.1 are what the test songs showed, and *Crazy Comets* reads others there.
 - **COSO vibrato speeds with bit 7 set,** and 4-voice sound transposes $81–$E0.
 - **COSO songs of games that haven't been checked:** their rules are chosen from the song's features (§10).
 - ***Australian Pioneers*** (a game that was never released) and *Ghost Battle*'s 7-voice "gameover test" have no replayer to compare with. The game itself plays a different, 4-voice song there.

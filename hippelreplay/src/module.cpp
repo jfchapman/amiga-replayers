@@ -96,17 +96,31 @@ LoadResult Module::load_hip() {
 		return LoadResult::Unsupported;
 	// The header doesn't say how many voices there are. 7 make the track rows and the subsong
 	// entries longer, so the sample headers only make sense where that puts them.
-	uint32_t songs_at = track_at_ + 12 * (c_[3] + 1);
-	if (!load_samples(songs_at + 6 * (c_[6] + 1))) {
+	uint32_t at = track_at_ + 12 * (c_[3] + 1);  // the subsong table
+	if (!load_samples(at + 6 * (c_[6] + 1))) {
 		voices = 7;
-		songs_at = track_at_ + 28 * (c_[3] + 1);
-		if (!load_samples(songs_at + 8 * (c_[6] + 1)))
+		at = track_at_ + 28 * (c_[3] + 1);
+		if (!load_samples(at + 8 * (c_[6] + 1)))
 			return LoadResult::Unsupported;
 		read_header_row();
 	}
 	const uint32_t entry = voices == 7 ? 8 : 6;
 	for (uint32_t i = 0; i < c_[6]; i++)
-		songs.push_back({word(songs_at + entry * i), word(songs_at + entry * i + 2), word(songs_at + entry * i + entry - 2)});
+		songs.push_back({word(at + entry * i), word(at + entry * i + 2), word(at + entry * i + entry - 2)});
+	songs_at = at;
+	if (voices == 4) {
+		// Sample numbers past the count read their header from whatever follows the last one
+		const uint32_t headers = at + 6 * (c_[6] + 1);
+		for (uint32_t i = c_[7]; i < 256; i++) {
+			const uint32_t a = headers + 30 * i;
+			Sample s;
+			s.offset = lword(a + 18);
+			s.words = word(a + 22);
+			s.repeat = word(a + 26);
+			s.repeat_words = word(a + 28);
+			past.push_back(s);
+		}
+	}
 	return LoadResult::Ok;
 }
 
@@ -272,23 +286,21 @@ int Module::guess_coso_replayer() const {
 }
 
 void Module::pick_rules(int replayer) {
-	if (replayer == HIPPEL_REPLAYER_AUTO) {
-		if (coso) {
-			replayer = guess_coso_replayer();
-		} else {
-			switch (tag) {
-			case 2708:
-				replayer = HIPPEL_REPLAYER_2708;
-				break;
-			case 2446: case 2402: case 2320: case 2366: case 2636: case 2640: case 2470: case 2262: case 2278:
-				replayer = HIPPEL_REPLAYER_OLDER;
-				break;
-			default:
-				replayer = HIPPEL_REPLAYER_NEWER;
-				break;
-			}
-		}
+	int own = HIPPEL_REPLAYER_NEWER;  // .hip: the build's own rules
+	bool known = true;                // one of the builds the sweep measured
+	switch (tag) {
+	case 2708:
+		own = HIPPEL_REPLAYER_2708;
+		break;
+	case 2446: case 2402: case 2320: case 2366: case 2636: case 2640: case 2470: case 2262: case 2278:
+		own = HIPPEL_REPLAYER_OLDER;
+		break;
+	default:
+		known = tag == 2604 || tag == 2818;
+		break;
 	}
+	if (replayer == HIPPEL_REPLAYER_AUTO)
+		replayer = coso ? guess_coso_replayer() : own;
 	if (voices == 7)
 		replayer = HIPPEL_REPLAYER_COSO;  // the 7-voice replayers play by these rules
 	Rules r;
@@ -315,6 +327,19 @@ void Module::pick_rules(int replayer) {
 		if (tag == 2402 || tag == 2320 || tag == 2366)
 			r.table_len = 54;
 		r.low_octave_twice = tag == 2470;
+	}
+	if (!coso && voices == 4 && known && replayer == own) {
+		// The rules the sweep measured on each build's own replayer (docs/Hippel-format.md, section 12)
+		r.hip = true;
+		const bool newer = replayer == HIPPEL_REPLAYER_NEWER, b2708 = replayer == HIPPEL_REPLAYER_2708;
+		const bool late = tag == 2636 || tag == 2640 || tag == 2818;  // a word more after the table
+		const int tail[5] = {b2708 ? 0 : -2, b2708 ? 0 : 1, b2708 ? 0 : 1, b2708 ? 0 : -1, 0};
+		std::copy(tail, tail + 5, r.tail);
+		r.tail_len = b2708 ? 3 : late ? 5 : 4;
+		r.e0_mask = r.note_dma_off = replayer == HIPPEL_REPLAYER_OLDER;
+		r.byte_vib = !b2708;
+		r.e4 = tag == 2320 ? Rules::E4::None : newer ? Rules::E4::LoopThenPitch : Rules::E4::Whole;
+		r.e5_part = r.e9_ssmp = newer;
 	}
 	rules = r;
 }

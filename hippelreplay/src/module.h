@@ -21,6 +21,19 @@ struct Rules {
 	bool loop_at_trigger = true;  // else the loop is written a tick after the sample's start
 	int table_len = 72;           // period table length
 	bool low_octave_twice = false;
+
+	// 4-voice .hip builds, as their own replayers were measured (the sweep, docs/Hippel-format.md):
+	bool hip = false;             // all of them: the rules below and the voices' own track positions
+	// The words after the period table, before the song: -1 the subsong table's address, -2 a flag set
+	// on a tick when voice 0 starts a note
+	int tail[5] = {0, 1, 1, -1};
+	int tail_len = 4;
+	bool e0_mask = false;         // E0 n goes to byte n & 63
+	bool byte_vib = false;        // the vibrato position is a byte; the centre is (2 * depth & 255) / 2
+	enum class E4 { Loop, Whole, LoopThenPitch, None } e4 = E4::Loop;
+	bool e5_part = false;         // E5 s n: part n of sample s, a loop's length long
+	bool e9_ssmp = false;         // E9 on a sample without an SSMP header restarts the loop
+	bool note_dma_off = false;    // a note turns the voice's DMA off, until a sample starts
 };
 
 struct Sample {
@@ -68,7 +81,9 @@ public:
 	int tempo = 0;       // 7 voices: ticks are (256 + tempo) / 256 of 1/50 s
 	int track_rows = 0;
 	std::vector<Sample> samples;
+	std::vector<Sample> past;  // .hip: headers read from beyond the last one, for sample numbers up to 255
 	std::vector<Song> songs;
+	uint32_t songs_at = 0;     // .hip: where the subsong table is
 
 	uint8_t byte(uint32_t at) const { return at < file.size() ? file[at] : 0; }
 	uint16_t word(uint32_t at) const { return uint16_t(byte(at) << 8 | byte(at + 1)); }

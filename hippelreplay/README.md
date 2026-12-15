@@ -81,8 +81,10 @@ distributed as they come from the games themselves. The format document's sectio
 Compared against the original replayers:
 
 - **.hip files:** every subsong of modland's 62 files with the standard layout (139) matches its own
-  replayer exactly over 1,500 ticks (30 seconds), and 134 over 6,000. Of the other five, three read past
-  the replayer's period table into its own memory, and two are broken entries of the subsong table.
+  replayer exactly over 1,500 ticks (30 seconds), and 138 over 6,000. The other one differs only on a silent
+  voice, which reads past the replayer's period table into its own memory. A sweep of 2,460 test songs, each
+  played by all 13 builds of the replayer, differs only where a build crashes or runs off its own command table,
+  and in registers no voice plays.
 - **COSO files:** 13 savestates of games match exactly: *A Prehistoric Tale*, *Ghost Battle*, *Astaroth*,
   *Return of Medusa*, *Enchanted Land* and *Lethal Xcess*. The seven *Wings of Death* level songs match the
   game's own replayer on its three music voices over 3,000 ticks: the same periods, the same sample data behind
