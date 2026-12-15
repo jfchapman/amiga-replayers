@@ -40,6 +40,9 @@ void Replayer::init(Module *module, const Behaviour &behaviour, Paula *paula) {
 }
 
 void Replayer::write(int voice, PaulaWrite::Reg reg, uint32_t value) {
+	// AUDxPER is a 16-bit register: a negative period is written as its low word.
+	if (reg == PaulaWrite::PER)
+		value &= 0xFFFF;
 	if (log)
 		log->push_back({voice, reg, value});
 	if (voice >= paula_->channels())
@@ -77,6 +80,8 @@ void Replayer::start(const Subsong &subsong) {
 		write(n, PaulaWrite::DMA_OFF, 0);
 	}
 	line_ = sub_.start;
+	start_lines_ = true;
+	fade_hold_ = false;
 	trackstep_loop_ = -1;
 	if (sub_.tempo >= 16 && b_.no_bpm) {
 		bpm_ = 0;
@@ -95,6 +100,8 @@ void Replayer::start(const Subsong &subsong) {
 	mix_restart_ = false;
 	playing_words_ = next_words_ = 0;
 	master_ = 64;
+	pending_fades_ = 0;
+	applying_fades_ = false;
 	fading_ = false;
 	ended_ = false;
 	loops_ = 0;
@@ -154,6 +161,17 @@ int Replayer::period_of(int note, int finetune) const {
 // Master volume fade: every 'speed' voice updates, one step toward 'target'. Speed 0 sets the
 // volume at once.
 void Replayer::start_fade(int speed, int target) {
+	if (fade_busy_ignored_now())
+		return;
+	if (b_.interleaved && !applying_fades_) {
+		// Rock'n'Roll: a fade from the rows takes effect after this tick's voice updates (sweep,
+		// EFFE0004 and FA, 2026-12-13).
+		if (pending_fades_ < 4) {
+			pending_fade_speed_[pending_fades_] = speed;
+			pending_fade_target_[pending_fades_++] = target;
+		}
+		return;
+	}
 	fade_speed_ = speed;
 	fade_target_ = target;
 	fade_counter_ = speed;
@@ -240,8 +258,11 @@ void Replayer::load_line() {
 				}
 				break;
 			case 4:  // master fade
-				if (b_.effe4_fade)
+				if (b_.effe4_fade && !(start_lines_ && b_.start_effe4_ignored)) {
+					if (b_.effe4_next_tick && start_lines_ && tick_count_ == 0 && !fade_busy_ignored_now())
+						fade_hold_ = true;
 					start_fade(w3 & 0xFF, w4 & 0xFF);
+				}
 				break;
 			default:
 				break;
@@ -254,6 +275,7 @@ void Replayer::load_line() {
 			continue;
 		}
 		// Eight track words: pattern number (or code) and transpose.
+		start_lines_ = false;
 		for (int t = 0; t < 8; t++) {
 			const int w = be16(l + 2 * t), hi = w >> 8;
 			Track &tr = tracks_[t];
@@ -366,7 +388,8 @@ bool Replayer::run_track(int t) {
 		if (b0 < 0xC0) {
 			// Note: 00-7F then fetch on; 80-BF then wait b3 rows.
 			const int note = ((b0 & 0x3F) + tr.transpose) & 0x3F;
-			if (!muted)
+			const int sum = (b0 & 0x7F) + tr.transpose;
+			if (!muted && !(b_.note_sum_skips && (sum < 0 || sum > 0x3F)))
 				note_on(b2 & 0x0F, note, b1, b2 >> 4, b0 < 0x80 ? s8(uint32_t(b3)) : 0);
 			if (b0 >= 0x80) {
 				tr.wait = b3;
@@ -596,8 +619,9 @@ void Replayer::tick() {
 		}
 		for (int i = 0; i < count && !b_.volume_late; i++) {
 			Voice &v = voice_[order[i]];
-			// With Danger Freak's short table a slide can end on period 0, which is written too.
-			if (v.period || (b_.periods_48 && v.had_period))
+			// With Danger Freak's short table a slide can end on period 0, which is written too, as
+			// is a vibrato landing on 0 (vibrato_zero).
+			if (v.period || (b_.periods_48 && v.had_period) || (b_.vibrato_zero && v.vib_speed && v.had_period))
 				write(order[i], PaulaWrite::PER, uint32_t(v.period));
 			v.had_period |= v.period != 0;
 		}
@@ -620,6 +644,12 @@ void Replayer::tick() {
 		track_phase();
 		macro_phase();
 	}
+	fade_hold_ = false;
+	applying_fades_ = true;
+	for (int i = 0; i < pending_fades_; i++)
+		start_fade(pending_fade_speed_[i], pending_fade_target_[i]);
+	applying_fades_ = false;
+	pending_fades_ = 0;
 	if (seven_) {
 		// The tick lasts as long as the block playing, which was mixed last tick. A tempo change in
 		// mid-song restarts the mixer: the block is mixed at the old length, as usual, but only 2 words
@@ -718,8 +748,9 @@ void Replayer::run_voice(int n) {
 			write_volume();
 		if (!b_.effects_first)
 			run_effects();
-		if (v.period && writes)
+		if ((v.period || (b_.vibrato_zero && v.vib_speed && v.had_period)) && writes)
 			write(n, PaulaWrite::PER, uint32_t(v.period));
+		v.had_period |= v.period != 0;
 		run_macro(n);
 	} else if (b_.effects_first) {
 		// Danger Freak: the effects run before the macro, so a macro's 0C first moves the period
@@ -899,10 +930,11 @@ bool Replayer::exec(int n, const uint8_t *c) {
 		set_period(n, period_of(v.note + s8(uint32_t(b1)), v.finetune + s16(w23)));
 		return note_ends();
 	case 0x09:  // set note b1
-		set_period(n, period_of(b1, v.finetune + s16(w23)));
+		set_period(n, period_of(b1, (b_.setnote_no_finetune ? 0 : v.finetune) + s16(w23)));
 		return note_ends();
 	case 0x1F:  // previous note + b1
-		set_period(n, period_of(v.prev_note + s8(uint32_t(b1)), v.finetune + s16(w23)));
+		if (!b_.setprevnote_ignored)
+			set_period(n, period_of(v.prev_note + s8(uint32_t(b1)), v.finetune + s16(w23)));
 		return b_.setprevnote_ends ? note_ends() : false;
 	case 0x0A:  // reset effects
 		reset_effects(v);
@@ -1094,18 +1126,23 @@ void Replayer::effects(int n) {
 	// Vibrato keeps running during a portamento, but only writes the period when there's none.
 	if (v.vib_speed) {
 		v.vib_offset += v.vib_delta;
-		// The counter starts at speed / 2 and turns the vibrato when it reaches exactly 0, so
-		// speed 1 (counter 0) never turns: the period keeps moving one way.
-		if (--v.vib_counter == 0) {
+		// The counter is a byte that starts at speed / 2 and turns the vibrato when it reaches
+		// exactly 0. So speed 1 (counter 0) moves one way for 256 ticks, then turns every tick
+		// (Cyberzerk #6, Jim Power level 2). The delta is a byte too: -$80 stays -$80, so that
+		// vibrato never turns (sweep, every build, 2026-12-13).
+		v.vib_counter = (v.vib_counter - 1) & 0xFF;
+		if (v.vib_counter == 0) {
 			v.vib_counter = v.vib_speed;
-			v.vib_delta = -v.vib_delta;
+			v.vib_delta = s8(uint32_t(-v.vib_delta));
 		}
 	}
 	if (v.vib_speed && !v.porta) {
 		const int base = v.base;
 		if (b_.scaled_effects) {
-			const int scaled = base * v.vib_offset;
-			v.period = base + (scaled >= 0 ? scaled / 2048 : -((-scaled + 2047) / 2048));
+			// base * (2048 + offset) / 2048, with the factor taken as an unsigned word: below
+			// period 0 it wraps to large periods ($D973 from $6CF) instead of going negative.
+			const uint32_t factor = uint32_t(2048 + v.vib_offset) & 0xFFFF;
+			v.period = int((uint32_t(base) * factor) >> 11) & 0xFFFF;
 		} else {
 			v.period = base + v.vib_offset;
 		}
@@ -1179,7 +1216,7 @@ void Replayer::effects(int n) {
 
 void Replayer::fade_step() {
 	// One step per voice per tick at speed 1 (§7.5).
-	if (!fading_)
+	if (!fading_ || fade_hold_)
 		return;
 	if (--fade_counter_ <= 0) {
 		fade_counter_ = fade_speed_;

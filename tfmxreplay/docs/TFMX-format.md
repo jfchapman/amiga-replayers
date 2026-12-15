@@ -177,7 +177,7 @@ A pattern is a series of longs `b0 b1 b2 b3`, run from step 0, on rows only. Com
 | 0x80–0xBF | Note, then wait b3 more rows. Not in the *Rock'n'Roll* and *X-Out* builds, where these bytes hang the replayer | Wait count |
 | 0xC0–0xEF | Portamento to this note (no retrigger) | Rate |
 
-- The note number is (b0 + track transpose) & 0x3F.
+- The note number is (b0 + track transpose) & 0x3F. In the *X-Out* family and *Rock'n'Roll*, a note whose (b0 & 0x7F) + transpose (signed) falls outside 0x00–0x3F doesn't play: the voice keeps its old note and macro. Sums above 0x3F do nothing at all. A negative sum still moves the period by the note's finetune, without a new note, which TFMXreplay doesn't model.
 - `b1` = macro number for normal notes, or the portamento speed in ticks per step for portamento notes.
 - `b2` high nibble = velocity 0–F, which macro 0D uses as velocity × 3. Low nibble = voice: 0–3, or 0–7 in 7V. In a 4-voice song, voices wrap to 0–3 (*Monkey Island* sends key-ups to "voice 4").
 - A normal note resets the voice's macro to step 0, sets "key held", remembers the previous note (for macro 1F) and starts the macro on the voice's next update. It doesn't touch the voice's effects, which only macro commands clear. A locked voice (FC) ignores new notes.
@@ -230,7 +230,7 @@ Each voice holds this state: current and previous note, velocity, macro pointer,
 | 06 | Continue | Jump to macro `b1`, step `b2b3`, clearing the loop counter | 79 |
 | 07 | Stop ⏸ | Stop this voice's macro until the next note | 367 |
 | 08 | AddNote ⏸ | Period from note (current note + signed `b1`) with detune = note finetune + signed `b2b3` (§9) | 362 |
-| 09 | SetNote ⏸ | As 08, with note `b1` directly | 231 |
+| 09 | SetNote ⏸ | As 08, with note `b1` directly. The *X-Out* family, *Rock'n'Roll* and *Danger Freak* leave out the note's finetune: the detune is `b2b3` alone | 231 |
 | 0A | Reset | Clear all effects | 30 |
 | 0B | Portamento | Every `b1` ticks, slide the period by rate `b2b3` toward the destination (§7.3). Starts from the current period. On its own, with no note to slide to, it does nothing. Rate 0 is no slide: the period follows the notes (measured on 9 builds) | 139 |
 | 0C | Vibrato | Speed `b1`, signed depth `b3` (§7.2). Puts the period back to the note's base, so 0C 00 turns the vibrato off and drops its offset | 254 |
@@ -252,7 +252,7 @@ Each voice holds this state: current and previous note, velocity, macro pointer,
 | 1C | Split key | Jump to step `b2b3` if the note is greater than `b1`, otherwise continue. Varies by build (§14.6) | 12 |
 | 1D | Split volume | The same, comparing the voice's volume | 5 |
 | 1E | AddVol + note | Unknown. The editor's name suggests `b1` = note, `b2` = 0xFE, `b3` = volume. Only *Masterblazer race* uses it | 1 |
-| 1F | SetPrevNote ⏸ | As 08, using the previous note | 28 |
+| 1F | SetPrevNote ⏸ | As 08, using the previous note. *Turrican 1*, the *X-Out* family, *Rock'n'Roll* and *Danger Freak* leave the period alone | 28 |
 | 20 | Signal | Writes `b2b3` into a cue word in the replayer's variables, for the game to read. No audio effect | 2 |
 | 21 | Play macro | Start macro `b1` on voice `b2` with the current note and velocity, and finetune `b3`. Only in some builds (§14.6) | 3 |
 | 22–29 | SID | A per-tick wavetable oscillator with a slew filter (§12) | 9 |
@@ -313,12 +313,14 @@ Sample begin += delta, every tick. After *count* ticks the delta's sign flips an
 Only some builds sweep (§14.5). Without it, 11 is a single add.
 
 ### 7.2 Vibrato
-The offset starts at 0 and moves by *depth* each tick. A counter starts at speed / 2 (integer division) and reloads with *speed*, and the direction turns each time a decrement reaches exactly 0. That gives a triangle wave, lopsided for odd speeds: speed 5, depth −4 gives −8 … +12. With speed 1 the counter starts at 0 and goes negative, so it never turns and the period keeps moving one way.
+The offset starts at 0 and moves by *depth* each tick. A counter starts at speed / 2 (integer division) and reloads with *speed*, and the direction turns each time a decrement reaches exactly 0. That gives a triangle wave, lopsided for odd speeds: speed 5, depth −4 gives −8 … +12. The counter and the depth are bytes. With speed 1 the counter starts at 0, so the first turn comes when it wraps back to 0 after 256 ticks; from then on it turns every tick and the period wobbles by one step. A depth of −128 (0x80) stays −128 when it turns, so that vibrato moves one way for good. These hold in every build measured.
 
-- **Pro and *Masterblazer*:** period = base + ⌊base × offset / 2048⌋, rounded toward minus infinity. With depth 16 and speed 6, this gives 417, 421, 424, 428, 431, 434, 438 around 428.
+- **Pro and *Masterblazer*:** period = ⌊base × (2048 + offset) / 2048⌋, which is base + ⌊base × offset / 2048⌋, rounded toward minus infinity. With depth 16 and speed 6, this gives 417, 421, 424, 428, 431, 434, 438 around 428. The factor 2048 + offset is taken as an unsigned word, so a vibrato deep enough to go below period 0 wraps to a large period instead: from base 0x6CF, a factor of −128 gives 0xD973. The result is kept as a word.
 - ***Turrican 1*, *X-Out* and *Rock'n'Roll*:** period = base + offset, unscaled, so the same numbers give a much wider vibrato.
 
 *Rock'n'Roll* and the *X-Out* family mask the speed to even, so 5 acts as 4. Pattern F6 always masks it.
+
+Period 0 is normally never written, but a vibrato that lands exactly on 0 is written as 0 in the scaled builds and *Turrican 1* (not measured in the *X-Out* family, *Rock'n'Roll* or *Danger Freak*, where TFMXreplay doesn't write it). *Turrican 1* never writes period 9 from a vibrato (it skips that tick's write); this isn't modelled.
 
 The first non-zero offset comes two ticks after the sound tick. Vibrato keeps running during a portamento, but doesn't write the period. In Pro, 0C puts the period back to the base with the tick's period write, and older builds write it at once.
 
@@ -343,6 +345,16 @@ The master volume runs from 0 to 64. A fade moves it one step toward the target,
 Output volume = ⌊voice volume × master / 64⌋.
 
 Trackstep fades (EFFE0004) and pattern fades (FA) don't both work in every build (§14.5). The 7V mixer ignores the master volume, so a fade only moves hardware voices 0–2.
+
+A fade command that arrives while a fade is running:
+- **Pro (*Apidya*, *Mad TV*, *Turrican 3*):** starts the new fade.
+- ***Turrican 1*, *Masterblazer*, the *X-Out* family and *Rock'n'Roll*:** is ignored, speed 0 included. It works again once the fade reaches its target.
+- **The *GemX* generation (*GemX*, *B.C. Kid*, *Blade of Destiny*, *Logical*, *Hexuma*, *Turrican 2*'s small build):** takes effect only every other time a song passes it. TFMXreplay starts the new fade, as in Pro (§17).
+
+Timing in the older builds:
+- ***Turrican 1*:** an EFFE0004 in the lines read when the song starts takes its first step a tick later than one met during the song.
+- **The *X-Out* family and *Rock'n'Roll*:** EFFE0004 lines before the song's first track line do nothing. Later ones work.
+- ***Rock'n'Roll*:** a fade from this tick's rows starts after the voices' updates, so it reaches VOL a tick later than in the *X-Out* family. Commands in the same tick apply in order.
 
 ---
 
@@ -402,6 +414,8 @@ The period table has 64 entries and is the same in every build measured, except 
 ```
 
 Entry 0x0C is 856 (ProTracker C-1), 0x18 is 428, 0x24 is 214, and 0x2F is 113 (ProTracker B-3). Entries 0x30–0x3F repeat the top octave. *Danger Freak*'s build has only the first 48 entries, followed by zeros, so notes 0x30–0x3F give period 0 whatever the detune. Its title song slides to one of them, all the way down to period 0.
+
+A negative period is written to Paula as its low 16 bits, as the register is a word: −3 is written as 0xFFFD.
 
 Macro note commands use the note & 0x3F, with a detune that is the note's finetune plus the signed word `b2b3`:
 
@@ -588,10 +602,16 @@ TFMXreplay models these differences as the table below. "T2" is *Turrican 2*, wi
 | First note command after that doesn't end the tick | yes | yes | yes | yes | yes | yes | yes | – | – | – |
 | EFFE0001 honours its count | yes | yes | yes | yes | yes | yes | yes | – | – | – |
 | 1F ends the tick | yes | yes | yes | yes | yes | yes | yes | – | yes | yes |
+| 1F changes the period | yes | yes | yes | yes | yes | yes | yes | – | – | – |
+| 09 adds the note's finetune | yes | yes | yes | yes | yes | yes | yes | yes | – | – |
+| Notes outside 0x00–0x3F after the transpose are skipped | – | – | – | – | – | – | – | – | yes | yes |
+| A fade command during a fade is ignored | – | – | – | – | – | – | yes | yes | yes | yes |
+| EFFE0004 works in the song's opening lines | yes | yes | yes | yes | yes | yes | yes | yes | – | – |
 | 17 ends the tick | – | – | – | – | – | – | – | – | – | yes |
 | Note + wait ($80–$BF) exists | yes | yes | yes | yes | yes | yes | yes | yes | – | – |
 | Scaled vibrato, portamento and detune | yes | yes | yes | yes | yes | yes | yes | – | – | – |
 | Vibrato speed masked to even | – | – | – | – | – | – | – | – | yes | yes |
+| A vibrato landing on period 0 writes it | yes | yes | yes | yes | yes | – | yes | yes | – | – |
 | A note's first update runs no effects | yes | – | – | – | yes | yes | – | – | – | – |
 | 01 `b1` = 0 holds effects back a tick | yes | – | – | – | yes | yes | – | – | – | – |
 | F7's time nibble is used | yes | yes | yes | yes | yes | yes | yes | – | – | – |
@@ -682,8 +702,8 @@ note@ 1 against 2 and the key-up offsets come from whether the build starts the 
 | *Z-Out* title | scaled | no | no | yes | yes |
 | *Z-Out* game | scaled | no | no | yes | ignored |
 | *Turrican 1* | linear | no | no | yes | yes |
-| *X-Out*, *Fly Harder*, *Abandoned Places* | linear | yes | no | ignored | yes |
-| *Rock'n'Roll* | linear | yes | no | ignored | yes |
+| *X-Out*, *Fly Harder*, *Abandoned Places* | linear | yes | no | yes, not in the opening lines | yes |
+| *Rock'n'Roll* | linear | yes | no | yes, not in the opening lines | yes |
 
 The Stember builds take the first sweep step in the same tick as the 11 command, one tick earlier than the others. The sweep is otherwise the same.
 
@@ -829,7 +849,6 @@ The *Apidya* end music's percussion is one 29,504-word sample at period 158, res
 
 **Known differences.**
 - *turrican 3 intro* subsong 1, voice 1 from tick 130: the original leaves a 14 (timeout 16) about 12 ticks early. The voice's previous note ran the same macro and was cut short partway through the same wait, so the shared counter (§6.4) looks like it carries over, but not resetting it at a note breaks dozens of other songs.
-- *turrican 3 level 1* subsong 3, voice 1 from tick 355, with periods above $7FF: $A01 against $A0C.
 - *turrican 3 level 2* subsong 7: an AddBegin step at tick 227.
 - *turrican 2 level 5-aliens* subsong 0: a pattern portamento reaching $100 lands on $FF. The original keeps $FF for a tick, and its vibrato then centres two lower. Not clamping fixes the first tick but not the rest, and breaks songs that do clamp.
 - *turrican 2 level 1-desert* subsong 2 differs in 4 ticks: a 1F plays the "previous note" the game's own music left in the replayer.
@@ -845,7 +864,12 @@ The *Apidya* end music's percussion is one 29,504-word sample at period 158, res
 - Hardware write time in 7V is a fitted average (§11.4). The real time varies a little with how much the mixer has to do.
 - *Danger Freak*'s build writes each register as its command runs (§14.2), so how far into the tick a write lands depends on how much the replayer did before it. Against the title's recording, all four voices sit at a steady offset for most of the song, and about 1.5 ms later for stretches of a few seconds in some sections. TFMXreplay writes a tick's registers at its start and has no model of the CPU's run time. In a spliced listening test the joins could be heard as a slight timing shift; each version on its own sounded right.
 
+- **Fades in the *GemX* generation.** In *GemX*, *B.C. Kid*, *Blade of Destiny*, *Logical*, *Hexuma* and *Turrican 2*'s small build, a fade command met while a fade is running takes effect only every other time the song passes it. The sweep found it with a looping test song; no modland song was seen to depend on it.
+- ***Rock'n'Roll*'s fade steps around a note start.** At slow speeds, a step sometimes comes a tick later than TFMXreplay's, near the tick a voice restarts its sample. The levels are otherwise the same.
+- **The sample start inside a tick, in 4-voice songs.** The same cause as *Monkey Island*'s 1A above: a 1A wait, and the AddBegin sweep after it, can end a tick early in *apidya (level 1)* subsong 6 and *m.u.d.s* subsong 7, where a block ends within a fraction of a tick of a tick boundary. No fixed delay fits: starting DMA 2 ms into the tick fixes those two and *m.u.d.s* subsongs 2, 4 and 30, but makes subsong 1 a tick late. The offset depends on how much the replayer did before the DMA start.
+
 **Unknown or unmeasured.**
+- Note 0x30 in *Danger Freak*'s build starts from period 5, where TFMXreplay's 48-entry table gives 0 (seen with a vibrato in the sweep only; the game's songs play exactly).
 - FC in the older builds, because the probe's notes come too close together for them.
 - 1A in the builds other than *Apidya*, where the test rig can't show it, and in T3 small.
 - *Masterblazer* title build's BPM row timing.

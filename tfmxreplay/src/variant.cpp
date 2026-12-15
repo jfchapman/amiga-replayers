@@ -61,8 +61,12 @@ Behaviour behaviour_of(tfmx_variant variant, const Module &module) {
 		b.setperiod_ends = false;
 		b.scaled_effects = true;
 		b.vibrato_even = false;
+		b.vibrato_zero = true;
 		b.addbegin_sweep = true;
 		b.effe4_fade = true;
+		// A fade while a fade runs: Apidya, Mad TV and Turrican 3 start the new one. GemX, B.C. Kid,
+		// Blade of Destiny, Logical, Hexuma and Turrican 2's small build take it only every other
+		// time, which isn't modelled (sweep, 2026-12-13).
 		b.split_jumps = true;
 		b.play_macro = true;
 		b.sid = true;
@@ -115,12 +119,16 @@ Behaviour behaviour_of(tfmx_variant variant, const Module &module) {
 		b.note_after_b1_continues = false;
 		b.effe1_count = false;
 		b.setprevnote_ends = false;
+		b.setprevnote_ignored = true;  // measured on both Turrican 1 builds (sweep, 2026-12-13)
 		b.setperiod_ends = false;
 		b.scaled_effects = false;
 		b.vibrato_even = false;
+		b.vibrato_zero = true;  // measured on both Turrican 1 builds (sweep, 2026-12-13)
 		b.addbegin_sweep = false;
 		b.effe4_fade = true;
 		b.fa_fade = true;
+		b.fade_busy_ignored = true;
+		b.effe4_next_tick = true;
 		b.split_jumps = true;
 		b.play_macro = false;
 		b.sid = false;
@@ -138,9 +146,11 @@ Behaviour behaviour_of(tfmx_variant variant, const Module &module) {
 		b.setperiod_ends = false;
 		b.scaled_effects = true;
 		b.vibrato_even = false;
+		b.vibrato_zero = true;
 		b.addbegin_sweep = false;
 		b.effe4_fade = true;
 		b.fa_fade = true;
+		b.fade_busy_ignored = true;
 		b.split_jumps = true;
 		b.play_macro = false;
 		b.sid = false;
@@ -163,6 +173,11 @@ Behaviour behaviour_of(tfmx_variant variant, const Module &module) {
 		b.note_after_b1_continues = false;
 		b.effe1_count = false;
 		b.setprevnote_ends = true;
+		// Measured on X-Out, Fly Harder, Abandoned Places, Rock'n'Roll and Danger Freak (sweep, 2026-12-13).
+		b.setprevnote_ignored = true;
+		// 09 leaves out the note's finetune; 08 keeps it. Measured on the same five builds and on Hard and
+		// Heavy (sweep and real song, 2026-12-14).
+		b.setnote_no_finetune = true;
 		b.setperiod_ends = variant == TFMX_VARIANT_ROCKNROLL;
 		b.effects_first = variant != TFMX_VARIANT_ROCKNROLL;
 		b.note_tick_skips = variant != TFMX_VARIANT_ROCKNROLL;
@@ -171,7 +186,12 @@ Behaviour behaviour_of(tfmx_variant variant, const Module &module) {
 		b.scaled_effects = false;
 		b.vibrato_even = true;
 		b.addbegin_sweep = false;
-		b.effe4_fade = false;
+		// EFFE0004 works in X-Out's, Fly Harder's, Abandoned Places' and Rock'n'Roll's builds (sweep
+		// and X-Out's hiscore song, 2026-12-13). Danger Freak's songs have no EFFE lines.
+		b.effe4_fade = variant != TFMX_VARIANT_DANGERFREAK;
+		b.fade_busy_ignored = true;
+		b.start_effe4_ignored = true;
+		b.note_sum_skips = variant != TFMX_VARIANT_DANGERFREAK;
 		b.fa_fade = true;
 		// Rock'n'Roll's build has track mute; X-Out's, Fly Harder's and Abandoned Places' don't.
 		b.track_mute = variant == TFMX_VARIANT_ROCKNROLL;

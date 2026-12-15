@@ -28,11 +28,25 @@ struct Behaviour {
 	bool note_after_b1_continues;  // the first note command after 00 b1 != 0 doesn't end the tick
 	bool effe1_count;         // trackstep EFFE0001 honours its count (otherwise it always jumps)
 	bool setprevnote_ends;    // 1F ends the tick
+	bool note_sum_skips;      // a note whose (b0 & 7F) + transpose is outside 00-3F doesn't play; its
+	                          // wait still counts (X-Out family, Rock'n'Roll)
+	bool setprevnote_ignored; // 1F leaves the period alone (Turrican 1, the X-Out family, Rock'n'Roll,
+	                          // Danger Freak), whatever its b1
+	bool setnote_no_finetune; // 09's detune is its own b2b3 only, without the note's finetune (the X-Out
+	                          // family, Rock'n'Roll, Danger Freak)
 	bool setperiod_ends;      // 17 ends the tick
 	bool scaled_effects;      // vibrato, portamento and finetune scale the period (otherwise add)
 	bool vibrato_even;        // the vibrato speed is masked to even
+	bool vibrato_zero;        // a vibrato that lands on period 0 writes it (scaled builds, Turrican 1);
+	                          // otherwise period 0 is never written
 	bool addbegin_sweep;      // 11 with a count sweeps (otherwise a single add)
 	bool effe4_fade;          // trackstep fade EFFE0004 works
+	bool fade_busy_ignored;   // a fade command while a fade runs is ignored (most builds; Huelsbeck's
+	                          // Pro builds start the new one)
+	bool effe4_next_tick;     // an EFFE0004 fade read when the song starts takes its first step a tick
+	                          // later (Turrican 1)
+	bool start_effe4_ignored; // EFFE0004 lines before the song's first track line do nothing (X-Out
+	                          // family, Rock'n'Roll)
 	bool fa_fade;             // pattern fade FA works
 	bool split_jumps;         // 1C/1D jump if note/volume > b1 (otherwise ignored)
 	bool play_macro;          // 21 works

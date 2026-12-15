@@ -151,6 +151,8 @@ private:
 	void reset_effects(Voice &v);
 	void set_period(int n, int period);
 	void start_fade(int speed, int target);
+	// Most builds ignore a fade command while a fade is running.
+	bool fade_busy_ignored_now() const { return b_.fade_busy_ignored && fading_; }
 	int period_of(int note, int finetune) const;
 	void write(int voice, PaulaWrite::Reg reg, uint32_t value);
 	void set_begin(int n, uint32_t begin);
@@ -179,6 +181,11 @@ private:
 	int current_track_ = 0;     // the track being processed (for the test log)
 	int fade_target_ = 64, fade_speed_ = 0, fade_counter_ = 0;
 	bool fading_ = false;
+	// Rock'n'Roll: fades from this tick's rows, applied in order after the voices
+	int pending_fades_ = 0, pending_fade_speed_[4] = {}, pending_fade_target_[4] = {};
+	bool applying_fades_ = false;
+	bool fade_hold_ = false;       // Turrican 1: no fade step until the end of the tick of an EFFE0004
+	bool start_lines_ = false;     // the song hasn't reached its first track line yet
 	bool ended_ = false;
 	int loops_ = 0;
 	int restarts_ = 0;          // F0 reloads within one tick (guards against empty loops)
