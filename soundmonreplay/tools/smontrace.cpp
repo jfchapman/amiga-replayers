@@ -1,7 +1,7 @@
 // smontrace: prints the replayer's Paula writes per tick, for comparison with the original
 // replayers (soundmon-trace's trace.py prints the same format).
 //
-// Usage: smontrace <song> [ticks] [--start step] [--mem | --memdump] [--rows]
+// Usage: smontrace <song> [ticks] [--start step] [--mem | --memdump] [--rows] [--player name] [--rules list]
 //
 // Output: "tick N" lines, each followed by " channel REG value" lines (hex), REG one of LC, LEN,
 // PER, VOL, DMA_ON, DMA_OFF. LC is a byte offset into the song file, or "$EMPTY" for the empty
@@ -10,9 +10,15 @@
 // --mem adds a " mem crc" line per tick: the CRC-32 (as zlib computes it) of the song's waveform
 // area after the tick, which the synth effects rewrite in place. --memdump prints the area itself
 // in hex instead (" mem <hex>").
+//
+// --player plays the song with another player's rules than its tag and checksum give: v2,
+// taipandisk, expressions or v3 (for testing a player's rules on other songs).
+// --rules then switches single rules on or off, by their names in module.h: e.g.
+// --rules fx,-tick_order (for finding the rules of a player not yet known).
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
+#include <string>
 #include <vector>
 
 #include "module.h"
@@ -34,13 +40,55 @@ static uint32_t crc32(const uint8_t *p, size_t n) {
 	return c ^ 0xFFFFFFFFu;
 }
 
+// --rules name,-name,...: switches single rules on (or off, with -) after the player's own.
+static bool set_rules(smon::Rules &r, const char *list) {
+	static const struct {
+		const char *name;
+		bool smon::Rules::*rule;
+	} names[] = {{"jump_at_row_end", &smon::Rules::jump_at_row_end}, {"sample_restart", &smon::Rules::sample_restart},
+	             {"sample_attack", &smon::Rules::sample_attack}, {"synth_one_loops", &smon::Rules::synth_one_loops},
+	             {"option6_vibrato", &smon::Rules::option6_vibrato}, {"tick_order", &smon::Rules::tick_order},
+	             {"speed0_256", &smon::Rules::speed0_256}, {"late_copy", &smon::Rules::late_copy},
+	             {"copy_always", &smon::Rules::copy_always},
+	             {"synth_volume_late", &smon::Rules::synth_volume_late}, {"option9_adsr", &smon::Rules::option9_adsr},
+	             {"lfo_full", &smon::Rules::lfo_full}, {"fx", &smon::Rules::fx},
+	             {"keep_sound_stops", &smon::Rules::keep_sound_stops}, {"no_options_bd", &smon::Rules::no_options_bd},
+	             {"vibrato_free", &smon::Rules::vibrato_free}};
+	std::string all(list);
+	size_t at = 0;
+	while (at <= all.size()) {
+		size_t end = all.find(',', at);
+		if (end == std::string::npos)
+			end = all.size();
+		std::string name = all.substr(at, end - at);
+		at = end + 1;
+		if (name.empty())
+			continue;
+		const bool on = name[0] != '-';
+		if (!on)
+			name.erase(0, 1);
+		bool found = false;
+		for (const auto &n : names)
+			if (name == n.name) {
+				r.*n.rule = on;
+				found = true;
+			}
+		if (!found) {
+			std::fprintf(stderr, "unknown rule %s\n", name.c_str());
+			return false;
+		}
+	}
+	return true;
+}
+
 int main(int argc, char **argv) {
 	if (argc < 2) {
-		std::fprintf(stderr, "usage: smontrace <song> [ticks] [--start step] [--mem | --memdump] [--rows]\n");
+		std::fprintf(stderr, "usage: smontrace <song> [ticks] [--start step] [--mem | --memdump] [--rows] [--player name] [--rules list]\n");
 		return 2;
 	}
 	int ticks = 500, start = 0, mem = 0;
 	bool rows = false;
+	const char *player = nullptr, *rule_list = nullptr;
 	for (int i = 2; i < argc; i++) {
 		if (!std::strcmp(argv[i], "--start") && i + 1 < argc)
 			start = std::atoi(argv[++i]);
@@ -50,6 +98,10 @@ int main(int argc, char **argv) {
 			mem = 2;
 		else if (!std::strcmp(argv[i], "--rows"))
 			rows = true;
+		else if (!std::strcmp(argv[i], "--player") && i + 1 < argc)
+			player = argv[++i];
+		else if (!std::strcmp(argv[i], "--rules") && i + 1 < argc)
+			rule_list = argv[++i];
 		else
 			ticks = std::atoi(argv[i]);
 	}
@@ -70,6 +122,23 @@ int main(int argc, char **argv) {
 		std::fprintf(stderr, "not a SoundMon song\n");
 		return 1;
 	}
+	if (player) {
+		if (!std::strcmp(player, "v2"))
+			m.player = smon::Player::V2;
+		else if (!std::strcmp(player, "taipandisk"))
+			m.player = smon::Player::TaipanDisk;
+		else if (!std::strcmp(player, "expressions"))
+			m.player = smon::Player::Expressions;
+		else if (!std::strcmp(player, "v3"))
+			m.player = smon::Player::V3;
+		else {
+			std::fprintf(stderr, "unknown player %s\n", player);
+			return 2;
+		}
+		m.rules = smon::Rules::of(m.player);
+	}
+	if (rule_list && !set_rules(m.rules, rule_list))
+		return 2;
 	smon::Replayer r(m);
 	r.start(start);
 	// The waveform area, as far as the file has it.

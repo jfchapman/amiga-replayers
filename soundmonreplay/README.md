@@ -5,6 +5,9 @@ in games such as *Alien Breed*, *Plexu* and *Fantasy World Dizzy*, and on music 
 
 - All three versions: BP SoundMon 1 (`BPSM`), 2 (`V.2`) and 3 (`V.3`) files, with V.2 and V.3 synth
   instruments and the effects that rewrite their waveforms.
+- The songs of two music disks, Taipan's SoundMon music disk (Zzzax, 1991) and The Time Circle's
+  Expressions (1989), play as the disk's own player plays them: each follows rules of its own
+  between V.2 and V.3. They are recognised by their checksums.
 - Subsongs, with lengths and loop points, seeking, the song's title and its instrument names. Tells
   songs that loop from ones that stop.
 - Output options: sample rate, stereo separation, interpolation (none, linear, cubic),
@@ -49,7 +52,8 @@ The header documents the rest:
 
 - `amigarender` renders songs to WAV files ([the main README](../README.md) describes it).
 - `smontrace song.bp [ticks]` prints the replayer's Paula register writes per tick, for
-  comparison with the original replayers.
+  comparison with the original replayers. `--player v2|taipandisk|expressions|v3` plays a song
+  by another player's rules, and `--rules` switches single rules on or off.
 
 ## Tests
 
@@ -72,7 +76,10 @@ SoundMon 1 build):
   seconds) each, in Paula's registers and in the waveforms the synth effects rewrite, except two
   V.2 files (chris, nr.1) that play an instrument number beyond 15, which can't be reproduced
   (see below). Music Mania's eight SoundMon 1 songs match too, except for the period written for
-  one note in The Short One, which plays the same (see below).
+  one note in The Short One, which plays the same (see below). The Taipan music disk's 26 songs
+  in modland match the disk's own player over 20,000 ticks each, apart from a few volume writes
+  to a silent channel in one song, and so do the 27 of the Expressions disk's songs that are in
+  modland.
 - **Recordings:** WinUAE recordings of V.2, V.3 and SoundMon 1 songs match in level and tone, and
   a blind listening test, splicing recordings and the library's output together, found no
   audible difference.

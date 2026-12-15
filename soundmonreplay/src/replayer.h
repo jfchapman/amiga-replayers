@@ -73,6 +73,7 @@ private:
 		int lfo = 0;             // the LFO's period offset this tick
 		int lfo_out = -1;        // V.2: the period the LFO made this tick, -1 = no LFO
 		bool lfo_write = false;  // the LFO writes the period this tick
+		bool lfo_ended = false;  // a play-once LFO has written its last period
 		int synth_period = 0;    // V.3: the period before this tick's row, for the synth part
 		int synth_volume = 0;    // V.3: the volume before this tick's row, likewise
 		int slide = 0;           // option 8
@@ -87,21 +88,24 @@ private:
 		bool hold_next = false;  // V.3: a restart on a synth without ADSR writes on the next tick
 		int volume_hold = -1;    // V.3: the volume such a restart left
 		int fx = 0;
-		int fx_count = 0;        // V.3: ticks until the averaging FX runs again (it counts only while averaging)
+		int fx_count = 0;        // V.3: ticks until averaging (or type 6) runs; a note sets it to the delay
 		int eg_n = 0;            // how many bytes of the waveform the EG has negated
 		int fx_next = -1;        // V.3: an FX type set by option B or D, taken up after this tick
 		uint32_t wave_at = 0;    // the waveform being rewritten (0 = none)
 		uint8_t copy[32] = {};
 		bool has_copy = false;
 		bool copy_pending = false;  // V.3: a synth note's copy, taken after the row
+		bool volume_pending = false;  // late copy: the note's first volume once the copies are taken
 	};
 
 	void process_row();
 	// Returns true if the row had a note for this voice.
 	bool voice_row(int v, const Row &r, const Entry &e, uint32_t &dma_mask, std::vector<Write> &out);
+	void start_sound(int v, uint32_t &dma_mask, std::vector<Write> &out);
 	void synth_effects(int v, std::vector<Write> &out);
 	void restore_copy(Voice &voice);
 	void take_copy(Voice &voice, uint32_t at);
+	void note_volume(Voice &x, int ch, std::vector<Write> &out);
 	void note_copy(Voice &voice);
 	int period_of(int note) const;
 	int table_entry(int table, int index) const;

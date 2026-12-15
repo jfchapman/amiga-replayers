@@ -129,7 +129,8 @@ SMON_API const char *smon_instrument_name(const smon_module *module, int instrum
 
 /*
  * Number of subsongs: a SoundMon song can hold several, each a run of steps that loops on its
- * own. Subsong 0 starts at step 0; the others start at steps that subsong 0 never reaches.
+ * own. The first starts at step 0, the others at steps that none before them reaches. Subsongs
+ * that play no notes are left out, and a file where nothing plays isn't loaded.
  */
 SMON_API int smon_subsong_count(const smon_module *module);
 
@@ -140,7 +141,7 @@ typedef struct smon_subsong_info {
 	double loop_length; /* seconds from loop_start to the end of the play-through, 0 if it doesn't loop */
 	int looped;         /* 1 if the song is heard to loop: its loop has notes in it. Other songs stop at
 	                       the end of a play-through, whatever loop_count and fade_seconds say */
-	int audible;        /* 0 if it has no notes */
+	int audible;        /* always 1: subsongs with no notes are left out */
 } smon_subsong_info;
 
 /* Fills info for a subsong. Returns 0 on success. */

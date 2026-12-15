@@ -9,6 +9,37 @@ namespace smon {
 
 enum class Version { BPSM, V2, V3 };
 
+// The replayer a song is played with. The file's tag gives V.2 or V.3. TaipanDisk is the player on
+// Taipan's SoundMon music disk (coded by Exodus, 1991), which plays V.2 files in a way of its own:
+// V.3's rules, with V.2's option 1 on synths and byte 19, a vibrato that runs free, no options B
+// and D, and E and F that can stop a sound (docs/SoundMon-format.md, section 10.1). Its songs are
+// known by their checksums (module.cpp). Expressions is the player on The Time Circle's Expressions
+// music disk (1989): V.2's rules, with V.3's options 9, E and F (E and F can stop a sound), no
+// options B and D, and V.2's waveform copy taken once every voice has read the row (section 10.2).
+enum class Player { SoundMon1, V2, TaipanDisk, Expressions, V3 };
+
+// Where the players differ, each a behaviour of V.3's (docs/SoundMon-format.md, section 10.1).
+struct Rules {
+	bool jump_at_row_end = false;   // option 7 jumps every time, after the row, to row 0
+	bool sample_restart = false;    // a note restarts a looped sample already playing
+	bool sample_attack = false;     // a looped sample plays from its start to the loop's end first
+	bool synth_one_loops = false;   // a synth of length 1 counts as looping (no restart)
+	bool option6_vibrato = false;   // option 6 is a vibrato, not V.2's repeat count
+	bool tick_order = false;        // V.3's order within a tick: slide, writes, vibrato, arpeggio, synth
+	bool speed0_256 = false;        // a table speed of 0 is 256 ticks per entry, not never
+	bool late_copy = false;         // a synth note's waveform copy after the row, only with an effect
+	bool copy_always = false;       // with late_copy: the copy for every synth, as V.2 takes it
+	bool synth_volume_late = false; // option 1 reaches a synth on the next tick
+	bool option9_adsr = false;      // option 9 without a note restarts the ADSR
+	bool lfo_full = false;          // an LFO played once runs through its last entry
+	bool fx = false;                // options B, D, E, F and the FX and Mod effects
+	bool keep_sound_stops = false;  // D, E, F stop a sound a note would restart (no new start)
+	bool no_options_bd = false;     // options B and D do nothing
+	bool vibrato_free = false;      // the vibrato runs whatever the notes, on an unplayed voice too
+
+	static Rules of(Player p);
+};
+
 struct Sample {
 	std::string name;
 	uint32_t offset = 0;  // byte offset of the sample data in the file
@@ -61,6 +92,8 @@ public:
 	static bool probe(const uint8_t *data, size_t size);
 
 	Version version = Version::V2;
+	Player player = Player::V2;
+	Rules rules;
 	std::string title;
 	std::vector<uint8_t> file;  // the song as loaded (the replayer works on a copy)
 	Instrument instruments[16];  // 1-15

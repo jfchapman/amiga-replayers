@@ -13,6 +13,10 @@ length it starts from. --writes compares the register writes themselves, in orde
 --mem also compares the song's waveform area after each tick (by CRC-32), which the synth effects
 (EG, V.3 FX and Mod) rewrite in memory; -v then shows the first bytes that differ.
 Exit status 1 if any song differs.
+
+With SMON_PLAYER set (v2, taipandisk, expressions or v3), the library plays every song with that player's rules
+(smontrace --player), for testing a player on songs its checksums don't pick. SMON_RULES (a list for
+smontrace --rules, such as fx,-tick_order) then switches single rules on or off.
 """
 import os
 import struct
@@ -69,8 +73,10 @@ def reference(trace_dir, prof, song, ticks, start, mem=False, dump_tick=None):
                 addr = int(val[1:], 16)
                 if addr == empty:
                     val = 'EMPTY'
-                elif addr == p.base + len(song):  # an empty instrument: the end of the file
-                    val = '%X' % len(song)
+                elif p.base + len(song) <= addr < p.base + 0x40000:
+                    # past the end of the file (an empty instrument, or a sample the file cuts
+                    # short): the library gives these as offsets from the song too
+                    val = '%X' % (addr - p.base)
             writes.append((int(ch), reg, val))
         if mem:
             area = p.read(p.base + at, size)
@@ -83,6 +89,10 @@ def reference(trace_dir, prof, song, ticks, start, mem=False, dump_tick=None):
 
 def library(tool, path, ticks, start, mem=False):
     args = [tool, path, str(ticks), '--start', str(start)] + (['--mem'] if mem else [])
+    if os.environ.get('SMON_PLAYER'):
+        args += ['--player', os.environ['SMON_PLAYER']]
+    if os.environ.get('SMON_RULES'):
+        args += ['--rules', os.environ['SMON_RULES']]
     text = subprocess.run(args, capture_output=True, text=True, check=True).stdout
     out = []
     for line in text.splitlines():
@@ -98,7 +108,12 @@ def library(tool, path, ticks, start, mem=False):
 
 def library_area(tool, path, tick, start):
     """The library's waveform area after a tick, as bytes."""
-    text = subprocess.run([tool, path, str(tick + 1), '--start', str(start), '--memdump'], capture_output=True, text=True, check=True).stdout
+    args = [tool, path, str(tick + 1), '--start', str(start), '--memdump']
+    if os.environ.get('SMON_PLAYER'):
+        args += ['--player', os.environ['SMON_PLAYER']]
+    if os.environ.get('SMON_RULES'):
+        args += ['--rules', os.environ['SMON_RULES']]
+    text = subprocess.run(args, capture_output=True, text=True, check=True).stdout
     return bytes.fromhex([l for l in text.splitlines() if l.startswith(' mem ')][-1].split()[1])
 
 

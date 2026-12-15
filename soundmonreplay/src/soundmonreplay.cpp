@@ -66,7 +66,7 @@ Subsong analyse(const smon::Module &m, int start, std::set<int> &visited) {
 	smon::Replayer r(m);
 	r.start(start);
 	std::map<std::tuple<int, int, int, int, int>, int> seen;
-	const std::vector<bool> live = m.version == smon::Version::V3 ? std::vector<bool>() : repeat_live(m);
+	const std::vector<bool> live = m.rules.jump_at_row_end ? std::vector<bool>() : repeat_live(m);
 	std::vector<int> note_ticks;
 	std::vector<smon::Write> out;
 	for (int t = 0; t < kMaxTicks; t++) {
@@ -210,14 +210,20 @@ smon_module *smon_open(const void *data, size_t size, const smon_settings *setti
 			err = SMON_ERROR_FORMAT;
 			return nullptr;
 		}
+		// Every song that plays, from step 0 and then from each step none before it reaches. Silent
+		// ones are left out, as in the other formats; a file where nothing plays isn't a song.
 		std::set<int> visited;
-		m->subsongs.push_back(analyse(m->song, 0, visited));
 		for (int s = 0; s < m->song.step_count; s++) {
-			if (visited.count(s))
+			if (s > 0 && visited.count(s))
 				continue;
 			Subsong sub = analyse(m->song, s, visited);
 			if (sub.audible)
 				m->subsongs.push_back(sub);
+		}
+		if (m->subsongs.empty()) {
+			delete m;
+			err = SMON_ERROR_FORMAT;
+			return nullptr;
 		}
 		m->replayer = new smon::Replayer(m->song);
 	} catch (const std::bad_alloc &) {

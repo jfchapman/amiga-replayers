@@ -49,7 +49,7 @@ The tag at offset 26 says which version wrote the file:
 | `V.2` | SoundMon 1.1 | 214 | Samples and synths (ADSR, LFO, EG) |
 | `V.3` | SoundMon 2.0 / 2.2 | 121 | Samples and synths, adding FX and Mod |
 
-The editor names follow Exotica's mapping. **SoundMon 1** files play as V.2 files do, apart from one detail of options 4 and 5 (§6). **V.3** differs from V.2 in its options (6 is a vibrato, 7 an immediate jump, E and F don't restart the sound), in a 4-tick arpeggio cycle, and in the order of the tick (§8). A player can choose the version from the tag alone: every replayer build seen plays the same version the same way (§10).
+The editor names follow Exotica's mapping. **SoundMon 1** files play as V.2 files do, apart from one detail of options 4 and 5 (§6). **V.3** differs from V.2 in its options (6 is a vibrato, 7 an immediate jump, E and F don't restart the sound), in a 4-tick arpeggio cycle, and in the order of the tick (§8). A player can almost always choose the version from the tag alone: every game and demo build seen plays the same version the same way. The exceptions are the players on two music disks, Taipan's SoundMon music disk and The Time Circle's *Expressions*, which play their V.2 songs by rules of their own, between V.2 and V.3 (§10.1, §10.2).
 
 ---
 
@@ -80,12 +80,14 @@ An instrument is a synth if byte 0 is $FF, and a sample otherwise. A `BPSM` file
 | 0 | 24 | Name |
 | 24 | 2 | Length in words (0 = empty) |
 | 26 | 2 | Loop start, **in bytes** |
-| 28 | 2 | Loop length in words. 1 means no loop: when the sample ends, the channel plays silence |
+| 28 | 2 | Loop length in words. 1 means no loop: when the sample ends, the channel plays silence. Any other value loops, 0 as 65,536 words (as Paula reads it) |
 | 30 | 2 | Volume, 0–64 |
 
 The format documents give the loop start in words. In the 215 looping samples in modland, every value is even and only bytes fit inside the sample.
 
 A length of 0 is an empty instrument. Paula reads a length of 0 as 65,536 words, so on the Amiga a note on one plays whatever memory follows the sample's start; a player will want silence instead.
+
+**Where the samples are.** The samples follow the waveforms in instrument order, each starting where the one before ends. V.3 steps past each sample by its length in bytes as a 16-bit value, so a sample of 32,768 words or more puts the next one 65,536 bytes too early. No modland file has a sample that long. (The *Green Beret* V.2 build does the same; the other V.2 builds don't, §10.)
 
 **V.3 synth:**
 
@@ -109,7 +111,7 @@ A length of 0 is an empty instrument. Paula reads a length of 0 as 65,536 words,
 | 18 | 2 | EG table length in bytes |
 | 20 | 1 | EG delay |
 | 21 | 1 | EG speed |
-| 22 | 1 | FX type: 0 none, 1 averaging, 2 inversion, 3 inverse inversion, 4 transform, 5 inverse transform |
+| 22 | 1 | FX type: 0 none, 1 averaging, 2 inversion, 3 inverse inversion, 4 transform, 5 inverse transform, 6 a one-off transform. 7 and up do nothing |
 | 23 | 1 | FX speed |
 | 24 | 1 | FX delay |
 | 25 | 1 | Mod control |
@@ -125,7 +127,7 @@ A length of 0 is an empty instrument. Paula reads a length of 0 as 65,536 words,
 |---|---|---|---|
 | 0 | 1 | $FF | |
 | 1 | 1 | Waveform number | |
-| 2 | 2 | Waveform length in words | 16, 32, 8, 64, 4 |
+| 2 | 2 | Waveform length in words. A synth of length 1 restarts at every note (§6) | 16, 32, 8, 64, 4 |
 | 4 | 1 | ADSR control | 1, 0, 2 |
 | 5 | 1 | ADSR table | |
 | 6 | 2 | ADSR table length in bytes | 64, 32 |
@@ -134,12 +136,11 @@ A length of 0 is an empty instrument. Paula reads a length of 0 as 65,536 words,
 | 10 | 1 | LFO table | |
 | 11 | 1 | LFO depth | 16, 10, 8, 6, 4 |
 | 12 | 2 | LFO table length in bytes | 8, 64, 12 |
-| 14 | 1 | Unknown. Probably the high byte of a word LFO delay, as byte 22 is for the EG's. 0 in all but one file | |
-| 15 | 1 | LFO delay | 0, 8, 10, 6 |
+| 14 | 2 | LFO delay, a word, as bytes 22–23 are for the EG. The high byte is 0 in all but one file | 0, 8, 10, 6 |
 | 16 | 1 | LFO speed | 1, 2, 0 |
 | 17 | 1 | EG control | 0, 1, 2 |
 | 18 | 1 | EG table | |
-| 19 | 1 | With the EG on, values of 8 and up start each note with the waveform's first (byte 19 >> 3) bytes (at most 31) already negated, and the EG carries on from there (§7.5). Values 1–7 are unknown: no file sets them with the EG on | |
+| 19 | 1 | With the EG on, values of 8 and up start each note with the waveform's first (byte 19 >> 3) bytes (at most 31) already negated, and the EG carries on from there (§7.5). Values 1–7 make that count 0, which the replayer takes as 65,536: every byte from the waveform on is negated, through the other waveforms and the samples, and on to whatever memory follows the song (a player will want to stop at the end of the song). No file sets them with the EG on | |
 | 20 | 2 | EG table length in bytes | 64, 16, 128 |
 | 22 | 2 | EG delay, a word | 0, 6 |
 | 24 | 1 | EG speed | 1, 0, 2 |
@@ -220,7 +221,7 @@ The file counts are "V.2 files / V.3 files" using the option.
 
 **What a note does.**
 - **Restart:** a note normally restarts the sound (DMA off, then on) and sets the period to the note's. It also stops the slide and the continuous arpeggio (options 9, D, E and F), but not option 0's arpeggio.
-- **No restart:** a note on the instrument already playing doesn't turn DMA off, so the sound carries on with the new note. This applies to synths in all versions, and to looped samples in V.2 and SoundMon 1. V.3 restarts samples every time.
+- **No restart:** a note on the instrument already playing doesn't turn DMA off, so the sound carries on with the new note. This applies to synths in all versions (except a V.2 synth of length 1), and to looped samples (any loop length but 1) in V.2 and SoundMon 1. V.3 restarts samples every time.
 - **No instrument number:** the note plays the voice's previous instrument.
 - **No note:** an instrument number on its own does nothing.
 
@@ -229,14 +230,14 @@ The file counts are "V.2 files / V.3 files" using the option.
 | Opt | Name | Files | Behaviour |
 |---|---|---|---|
 | 0 | Arpeggio | 214 / 121 | Sets the voice's arpeggio to the data; data 0 switches it off. Only options 0, 4 and 5 change it: 4 and 5 clear it, and any other row leaves it running, so an empty row (option 0, data 0) ends it. Data $XY offsets the note by Y and by X semitones. It adds to the continuous arpeggio of options 9, D, E and F if both run. The cycle (§8) runs from a counter shared by all voices, so its phase depends on everything before. V.2 arpeggiates even a voice that has never played, from note 0 |
-| 1 | Volume | 196 / 103 | Sets the channel volume to the data at once. On a note row it replaces the instrument's volume for that note, and the next note goes back to the instrument's. V.3 synths take it on the next tick (with ADSR, at the ADSR's next step) |
+| 1 | Volume | 196 / 103 | Sets the channel volume to the data at once. On a note row it replaces the instrument's volume for that note, and the next note goes back to the instrument's. Data $FF on a note row is the exception: the note plays at the instrument's own volume. V.3 synths take it on the next tick (with ADSR, at the ADSR's next step) |
 | 2 | Speed | 181 / 110 | Ticks per row, from the current row: speed 2 on a row at speed 6 makes that row last 2 ticks. 0 means 256 |
 | 3 | Filter | 166 / 85 | Data 0 turns the LED filter off, any other value on. (The *Plexu* build doesn't touch the filter at all) |
 | 4 | Period up | 56 / 30 | Subtracts the data from the period once, on the row's first tick, and clears option 0's arpeggio. On a row with no note, V.2 and V.3 make the change heard on the next tick (through the next tick's period write); SoundMon 1 writes it at once |
 | 5 | Period down | 27 / 9 | Adds the data to the period once, with the same timing as 4 |
-| 6 | V.2: repeat count. V.3: vibrato | 44 / 26 | **V.2 and SoundMon 1:** sets the repeat counter option 7 uses. Inaudible on its own. **V.3:** a vibrato from the next tick: the period offset is T[k] / data (truncated toward zero), where T = 128, 64, 0, −64, −128, −64, 0, 64 and k = (ticks since the song started − 1) mod 8. The phase runs from the start of the song, not from the note. Data 1 gives ±128, $12 gives ±7, and data above 128 gives 0. A note stops it, and on a synth with an LFO the LFO replaces it |
+| 6 | V.2: repeat count. V.3: vibrato | 44 / 26 | **V.2 and SoundMon 1:** sets the repeat counter option 7 uses. Inaudible on its own. **V.3:** a vibrato from the next tick: the period offset is T[k] / data (truncated toward zero), where T = 128, 64, 0, −64, −128, −64, 0, 64 and k = (ticks since the song started − 1) mod 8. The phase runs from the start of the song, not from the note. Data 1 gives ±128, $12 gives ±7, and data above 128 gives 0. A note stops it. On a synth with an LFO, the LFO's period replaces it on the ticks the LFO writes |
 | 7 | V.2: repeat. V.3: jump | 50 / 23 | **V.2 and SoundMon 1:** subtracts 1 from the repeat counter (a byte). If the result isn't 0, play continues at step *data*, **keeping the row**: a command on row 4 carries on at row 5 of the target step, one on row 15 at the step after it. The step changes at once, so the voices read after this one take this row from the new step. The counter starts at 1, so with no option 6 the first pass doesn't jump and the next wraps it to 255, giving 255 jumps. Option 6 with data *n* gives *n* − 1 jumps; data 0 gives 255. **V.3:** a jump to step *data*, row 0, from the next row, every time |
-| 8 | Slide | 130 / 53 | Adds the signed data to the period on every tick after the row's first, until the next note. Data 0 stops it |
+| 8 | Slide | 130 / 53 | Adds the signed data to the period on every tick after the row's first, until the next note. Data 0 stops it. **Below 0:** the period is a 16-bit word, so a slide past 0 sets its bit 15. The next time a row is read, the bit is cleared and the voice starts its sound again without a DMA off (§8) |
 | 9 | Continuous arpeggio | 74 / 52 | A second arpeggio (data 0 = off) that runs until the next note, through empty rows, and adds to option 0's. It can start on a row with no note. **V.3:** on a row with no note it also restarts the ADSR from the next tick |
 | A | Transpose off | 58 / 32 | High nibble non-zero: the note ignores the step's transpose. Low nibble non-zero: it ignores the sound transpose. The two work independently |
 | B | FX type | 6 / 3 | **V.2:** nothing. **V.3:** sets the FX type (§7.6) from the next tick, on a row with no note: B 01 turns a running inversion into averaging, and B 00 stops it. On a note row, the note sets its instrument's own type as usual |
@@ -258,6 +259,7 @@ The effects rewrite the waveform where it is, in the song's memory, so several v
 - **V.2** takes the copy at every synth note, as the voice reads its row. A voice read earlier on the same row (in channel order) may still find a later voice's changes in memory, and copies them.
 - **V.3** takes the copy only for an instrument with a waveform effect (the EG on, an FX type or Mod), and only once every voice has read the row, so the other voices' notes on that row have already put their own copies back. The changes of a voice still playing the waveform end up in the copy. An instrument with no waveform effect takes no copy, never rewrites its waveform, and can't be given an FX later by option B or D.
 - **The copy is put back** at the voice's next note, whatever its instrument, so the waveform returns to how it was when the copy was taken. A V.3 voice without a copy puts nothing back, and so leaves another voice's changes in place.
+- **The note's first volume**, from its ADSR's entry 0 (§7.3), is read before the note's own byte 19 negates the waveform's start (§3.1). Where the copy is taken after the row (V.3), so is that volume, voice by voice in channel order with the copies: an ADSR table that another voice's note on the same row puts back is read as put back.
 
 Nothing resets the waveforms between songs. A song played after another that rewrote its waveforms starts from the rewritten state, and a song ripped from a game's memory may differ from the original file by a few waveform bytes. Starting every song from its file is the natural choice for a player.
 
@@ -267,11 +269,13 @@ The ADSR, LFO, EG and Mod each read a **table**: a run of bytes from the wavefor
 
 **Schedule** (LFO, EG and Mod): entry 0 applies from the note, and entry *k* ≥ 1 from tick 1 + *delay* + *k* × *speed*. The ADSR has no delay and works with a counter instead (§7.3).
 
-**Speed 0:** in V.3, 256 ticks per entry for all four. In V.2 the table stays on entry 0, and the LFO never writes at all.
+**Speed 0:** in V.3, 256 ticks per entry for all four. In V.2 the table stays on entry 0, and the LFO writes once, on tick 1 + *delay*.
+
+**Reading the table:** the LFO, EG and Mod read their entry only on the ticks the table moves on (and on tick 1 + *delay*). A table that another voice's effect rewrites in between (a waveform that is both one synth's table and another's waveform) is read again only at the next step.
 
 **Control byte:**
 - **0:** off.
-- **1:** once. The ADSR stops writing after its last entry, so the volume stays. The LFO writes the plain period once when it ends (V.2 one entry earlier than V.3), then nothing. The EG holds its last entry.
+- **1:** once. The ADSR stops writing after its last entry, so the volume stays. The LFO writes the plain period when it ends (V.2 one entry earlier than V.3), and from then on the period is written like any other voice's (§7.4). The EG holds its last entry.
 - **2 (and 3):** repeat from entry 0.
 
 ### 7.3 ADSR (volume)
@@ -287,9 +291,9 @@ Voices are handled in channel order, which matters when one voice's ADSR table i
 **Period** = note period + (signed *entry*) / *depth*, truncated toward zero. A positive entry lowers the pitch.
 
 The LFO writes the period only on the ticks its table moves on, from tick 1 + *delay*.
-- **V.2:** the per-tick period write (§8) skips a synth with an LFO, so Paula keeps the LFO's last period between its ticks. The LFO uses the period from before this tick's slide.
+- **V.2:** the per-tick period write (§8) skips a synth with an LFO, so Paula keeps the LFO's last period between its ticks. The LFO uses the period from before this tick's slide. At speed 0 it writes once, on tick 1 + *delay*, and Paula keeps that period.
 - **V.3:** the per-tick write puts the plain period back between the LFO's ticks, and the LFO adds to the period from before this tick's row.
-- **Played once:** at its end it writes the plain period once, then nothing.
+- **Played once:** at its end it writes the plain period, and from that tick on the per-tick write puts the plain period every tick, after the tick's slide, so a slide (option 8) or a period change is heard again. In V.3 the per-tick write does this anyway.
 
 ### 7.5 EG (negation)
 
@@ -300,7 +304,7 @@ The first change is on tick 1, and the EG runs before the FX each tick. *N* does
 ### 7.6 FX (V.3)
 
 The FX change the waveform's first 32 bytes from tick 1, after the EG. Byte 23, the FX speed, means two different things:
-- **Averaging** runs on a countdown that only moves while the type is averaging. From tick 1 + *delay* (byte 24) it runs whenever the count is out, and the count starts again at *speed*. So after a note it runs on tick 1 + *delay* and then every *speed* ticks, and at speed 0 only once. Averaging that option B or D switches on later runs on the next tick, then every *speed* ticks from there.
+- **Averaging and type 6** run on a countdown that a note sets to *delay* (byte 24) and that only moves while the type is one of the two. From tick 1, each tick runs the FX if the count is out, and the count starts again at *speed*. So after a note averaging runs on tick 1 + *delay* and then every *speed* ticks, and at speed 0 only once. Averaging that option B or D switches on later waits out whatever is left of the delay, and runs on the next tick if nothing is.
 - **The other four types** run every tick from tick 1, ignoring the delay, and each byte steps *speed* toward its target. A byte that doesn't land exactly on its target swings either side of it (1, −2, 1, −2 for a target of 0 at speed 3), and speed 0 changes nothing.
 
 The types:
@@ -309,6 +313,7 @@ The types:
 3. **Inverse inversion:** each byte moves back toward the copy. On a fresh note nothing changes.
 4. **Transform:** each byte moves toward the next waveform (waveform number + 1).
 5. **Inverse transform:** each byte moves back toward the copy.
+6. **One-off transform:** the waveform's first 32 bytes become the next waveform's, in one go, on the countdown's first run. Then the type becomes 0, leaving the count out, so averaging set by option B afterwards runs on the next tick.
 
 Options B and D change the type from the next tick (§6), and neither changes the copy.
 
@@ -334,17 +339,19 @@ Every per-voice step below goes through the voices in channel order: song voice 
    - option 7 changes the step at once;
    - then DMA goes on for all the notes;
    - the counter reloads with the speed (0 = 256).
+6. **A period with bit 15 set** (a slide taken below 0, §6) is handled at each row read: the bit is cleared before that tick's writes, and the voice gets DMA on with the row's notes. If its row has no note, it starts its sound again (LC, LEN and volume, and for a synth the ADSR, LFO and waveform copy), without a DMA off, so the old sample doesn't restart. That tick writes the plain period, even for a synth with an LFO.
 
 **V.3:**
 1. The arpeggio counter steps 0, 3, 2, 1, 0, … (it starts at 1).
 2. For each voice that has played, the slide is added to the period variable.
 3. The per-tick write, with the period variable.
-4. The vibrato, for each voice with one: it writes period + vibrato, unless the voice is a synth with an LFO.
+4. The vibrato, for each voice with one: it writes period + vibrato. A synth's LFO overwrites it in step 6 on the ticks the LFO writes.
 5. The arpeggio: counter 1 gives the low nibble's offset, 0 the high nibble's, 3 and 2 the note. The result is stored in the period variable, so it replaces the slide; a stopped arpeggio leaves the period where it was, and the next tick's write repeats it.
 6. The synth part for each synth voice that has played: ADSR, LFO, EG, FX and Mod. It runs before the row, so on a note's tick it carries on with the old note's state, and anything the row changes (options 1, 9, B, D and E, a new note) is taken up on the next tick.
 7. The tick counter steps, and the row is read as in V.2, except that:
-   - a looped sample starts with LEN = loop start / 2 + loop length, and moves to its loop on the next tick;
+   - a looped sample starts with LEN = loop start / 2 + loop length, and moves to its loop on the next tick; with a loop start of 0 or 1 it sets its loop at once, as in V.2 (at an odd LC for 1, which Paula reads as the even address below it);
    - option 7 takes effect when the next row is read;
+   - a period with bit 15 set is handled as in V.2;
    - the synth notes' waveform copies are taken once the whole row has been read (§7.1).
 
 ---
@@ -355,7 +362,7 @@ Songs have no end marker: when the last step ends, play goes back to step 0, and
 
 **Loops.** A song repeats from the first row that's read a second time in the same state. That state is the step and row, the speed, the LED filter and, for V.2 and SoundMon 1, the repeat counter, but only while it can still change what plays: that is, while the next repeat option ahead (going on through the rows) is option 7, which reads it, rather than option 6, which sets it. Without that last condition, a song such as *Alien Breed*'s long menu theme, which sets the counter again before using it, wouldn't be seen to repeat from its start. Without the speed, a subsong that starts before the song's own speed setting would be matched a row early.
 
-**Subsongs.** A file can hold several songs, each a run of steps that loops on itself, usually split off by option 7. One way to find them, used by SoundMonReplay: play from step 0 until the song repeats, noting the steps it reaches; then every step not reached so far starts another subsong, played the same way, if it plays any notes.
+**Subsongs.** A file can hold several songs, each a run of steps that loops on itself, usually split off by option 7. One way to find them, used by SoundMonReplay: play from step 0 until the song repeats, noting the steps it reaches; then every step not reached so far starts another subsong, played the same way. Subsongs that play no notes are left out, the one from step 0 included.
 
 ---
 
@@ -367,10 +374,45 @@ Each game or disk carried its own copy of the replayer. The builds compared play
 - **SoundMon 1:** the *Music Mania* music disk by The Amiga Power Team & UGA.
 
 The differences found:
-- ***Alien Breed*'s build** clamps the volume to 64; the others don't. Paula plays any value of 64 or more at full volume, so it can't be heard.
+- ***Alien Breed*'s build** clamps every volume it writes (sample, synth and option 1) to 64; the others don't. Paula plays any value of 64 to 127 at full volume, so this can be heard only for 128 and up, which the others play silent and *Alien Breed* at full volume. No modland file has such a volume.
+- ***Green Beret*'s build** steps past each sample by its length in bytes as a 16-bit value, as V.3 does (§3.1); the other V.2 builds don't. It makes a difference only after a sample of 32,768 words or more.
 - **The *Commando* player** calls the synth part as a separate routine after the rest, so its synth effects come one tick earlier. Its samples play identically. This is how that program calls the routines, not a different replayer.
 - ***Music Mania*'s SoundMon 1 build** has a shorter period table (§5).
 - **Game variants:** *Aztec Challenge* plays V.3 on three channels, leaving channel 3 (song voice 1) to the game, and *ProjectX* plays V.2 on one. Neither is a reference for the format.
+
+### 10.1 The Taipan music disk's player
+
+Taipan's SoundMon music disk (1991, coded by Brian Postma as Exodus) plays 27 of Zzzax's V.2 songs with a player that is neither the V.2 replayer nor the V.3 one. It plays V.3 files differently from the V.3 builds too, so it isn't one of them. Probably it is a replayer from between the two editors, and since its author made it for these songs, it is the reference for how they were meant to sound.
+
+On V.2 files it follows the **V.3 rules** for:
+- the order of the tick and the arpeggio cycle (§8);
+- options 6 (vibrato), 7 (jump, every time, to row 0), 9 (with the ADSR restart) and E and F (a note without a sound restart), apart from the differences below;
+- samples: a note restarts a looped sample, and a looped sample plays from its start to its loop's end before looping (§8);
+- synths: one of length 1 loops like any other; the waveform copy is taken after the row, and only for a synth with the EG; an LFO played once runs through its last entry; a table speed of 0 is 256 ticks.
+
+It differs from V.3 in these:
+- **Option 1** reaches a synth at once, as in V.2.
+- **Byte 19** of a V.2 synth (§3.1) works as in V.2.
+- **The vibrato** (option 6) runs free: a note doesn't stop it, and it writes the period of a voice that hasn't played yet (inaudibly).
+- **Options B and D** do nothing.
+- **Options E and F** take up the note's instrument, and where a note would restart the sound (§6), they stop it (DMA off) without starting the new one, so the voice falls silent until its next note.
+
+In practice the jump is what is heard most. *rain forest* ends its last step with option 7 back to step 8: on the disk it jumps at once, while V.2 doesn't jump on the first pass and goes back to step 0, where a slide left running takes a voice below period 0 for several seconds. *flash - loading tune* repeats its first four steps under V.2. *soundfx* parks itself on step 0 with option 7, so on the disk it is silent until the program that uses it moves it on (SoundMonReplay leaves that silent subsong out, and offers its three sounds).
+
+The disk starts each song from step 0 and resets the arpeggio cycle (§8), but not the vibrato's position in its cycle (§6), the countdown to the first row, or a voice's vibrato: these carry on from whatever played before. So on the disk a song's vibratos can start at any point of their cycle, a voice can keep a small vibrato from an earlier song, and the first row can come up to two ticks late, depending on what played before. SoundMonReplay plays each song as a fresh start does. (In savestates taken in the middle of songs, the arpeggio cycle was out of step with a fresh start too, by one to three ticks; what moved it isn't known.)
+
+SoundMonReplay recognises the disk's songs by their checksums and plays them with these rules. Each is byte for byte modland's file, apart from the disk's *tylon*, which differs from modland's *tylon - reset part* and so isn't included.
+
+### 10.2 The Expressions music disk's player
+
+The Time Circle's *Expressions* music disk (1989) plays 34 V.2 songs, most of them Zzzax's, with a player of its own. Its code is neither the V.2 replayer's nor the Taipan disk's, and it is called differently: it runs from the disk's main loop, timed by the beam rather than an interrupt, and when it starts a song it moves the song's header and instruments four bytes down in memory, as if the player was written for an earlier layout. Played tick by tick it follows **V.2's rules**, except in these:
+- **Options 9, E and F** work as in V.3: 9 restarts the ADSR on a row with no note, and E and F change the note without restarting the sound (§6), with the Taipan disk's difference that where a note would restart the sound, they stop it (DMA off) without starting the new one.
+- **Options B and D** do nothing.
+- **The waveform copy** (§7.1) is taken at every synth note, as in V.2, but once every voice has read the row, as in V.3, and with it the note's first volume. So when a synth moves from one voice to another on the same row, the new voice copies the waveform as the old one put it back, not with the old voice's changes still in it.
+
+Like the Taipan disk, it doesn't reset the countdown to the first row or the arpeggio cycle when it starts a song, so on the disk a song's first row comes up to five ticks late and its arpeggios can be out of step with a fresh start, depending on what played before. SoundMonReplay plays each song as a fresh start does.
+
+SoundMonReplay recognises 27 of the disk's songs by their checksums and plays them with these rules: those that are byte for byte modland's file. The disk's *commando*, *frontier*, *ghosts'n goblins*, *green beret*, *new dimension*, *no mercy* and *spaceship 505* are the same size as modland's but differ, so they aren't included. Of the 27, eleven sound different under these rules than under V.2's, most through options E and F and the waveform copy.
 
 ---
 
@@ -382,6 +424,7 @@ The collection has 336 files: 1 `BPSM`, 214 `V.2` and 121 `V.3`.
 - **Loops past the end:** three samples (in *1st division manager*, *karate* and *power please*) loop past their end even counting in bytes. All three loop the whole sample from an offset of 2 or 4.
 - **Volumes:** three V.2 files have sample volumes above 64.
 - **Notes:** V.3 and SoundMon 1 notes are all 0–36. A handful of V.2 notes lie outside, from −109 to 113, probably in unused or damaged tracks.
+- **Rare corners:** a few files reach behaviour that a sweep of generated songs (§12) turned up. Slides below 0 (§6, option 8) in *newmod5* and *rasta blasta*, a V.3 vibrato on a synth with an LFO in *ok* and *game highscore*, and a V.2 synth of length 1 in *alien breed - effects*.
 - **Instruments beyond 15:** two V.2 files (*chris*, *nr.1*) push an instrument number past 15 with a sound transpose, so the original plays an instrument from whatever memory follows its table (§3.2).
 
 ---
@@ -403,8 +446,11 @@ The collection has 336 files: 1 `BPSM`, 214 `V.2` and 121 `V.3`.
 | Reference | Result |
 |---|---|
 | Feature test songs | All exact, registers and waveforms, on each version |
+| Sweep of generated songs | 35,362 songs, each setting one field or option to an edge value (0, 1, $7F, $80, $FF, $7FFF, $8000 and so on), on the *Music Mania*, *Alien Breed* and *Orchestral Delight* builds. Every corner found was checked on every other build: those all builds share now match (§3.1, §6, §7.6, §8), and the rest either read memory outside the song (notes, instruments, tables, tracks or jumps out of range, §13) or belong to one build (§10) |
 | The modland collection | Every file exact over 2,000 ticks (40 seconds), registers and waveforms, on the *Plexu* (V.2), *Orchestral Delight* (V.3) and *Music Mania* (SoundMon 1) builds, apart from *chris* and *nr.1* (§11). The three V.2 songs too big for *Plexu*'s memory beside the replayer were run from slow RAM, where the replayer's writes are the same |
 | Other builds | *Jeah2* and *Dark Angel 2* exact on their own songs; the V.2 builds identical on 40 random songs from a fresh start |
+| The Taipan music disk's player (§10.1) | Its own playback, from the disk's memory, exact on *circularium* (2,700 ticks), *flash - loading tune* (5,000 ticks), *dark angel* and *spectral* (6,000 ticks each), and on *sing sing sing*, *the wall*, *zyrotrom*, *dreamscape* and *vendetta* (6,000 ticks each) once the arpeggio and vibrato counters are set to the phase they would have from the song's start; *dreamscape* and *spectral* from the moment the disk starts them, 1,500 ticks each, once the vibrato's position is set likewise; the intro's *soundfx*, which the intro starts at step 1, exact over 1,500 ticks. A recording of eight of its songs from the disk: level within 0.2 dB, median band difference 0.1–2.0 dB, the larger ones in the songs where the counters' phase is heard. All 26 of its songs in modland exact over 20,000 ticks (6.7 minutes) from a fresh start, apart from 14 inaudible volume writes in *dark angel* (§13), and 205 of the 212 V.2 files that fit beside it over 3,000 ticks: of the other seven, three read instruments past 15 (*chris*, *nr.1*, *hit the road*), three bring in a new instrument with option F in a way no song on the disk does (§13), and in *party-time* another voice's EG rewrites the waveform a synth uses as its ADSR table. A sweep of 12,263 generated V.2 songs on it: every difference left reads memory outside the song |
+| The *Expressions* music disk's player (§10.2) | Its own playback, started from the disk's song menu as a listener would start it: *soulmachine*, *stealth*, *astra* and *eternity*, and the disk's own *green beret*, exact over 20,000 ticks (6.7 minutes); all 27 of its songs in modland exact over 20,000 ticks, the eleven its rules change among them. A recording of five songs from the disk: level within 0.03 dB, median band difference 0.2–0.7 dB. A sweep of 12,263 generated V.2 songs on it: every difference left reads memory outside the song |
 | *Music Mania*'s eight songs, from its memory | Exact, apart from one note in *The Short One* (§5) |
 | The SoundMon 1.1 editor in WinUAE | Its register writes match on 1,300 of 1,300 ticks of *Pulsarmix*. Recordings of its 13 example songs and of three test songs agree in level, and the test songs in every tick's pitch and volume. Five of the example songs compared in full: level within 0.06 dB, median band difference 0.4–1.6 dB |
 | Recording of *Alien Breed*'s menu (V.2, in the game) | Level within 0.01 dB, median band difference 0.3 dB, spectra flat within ±0.1 dB, until the game itself fades the music out |
@@ -417,11 +463,11 @@ The collection has 336 files: 1 `BPSM`, 214 `V.2` and 121 `V.3`.
 
 ## 13. Open questions
 
-- **V.2 synth byte 14,** and **byte 19's values 1–7** (§3.1). No file uses them with the EG on.
 - **The *Commando* player's synth periods:** a few still differ once its one-tick shift is allowed for.
 - **Notes and instruments out of range:** a transpose taking a note past −35 or 48, an instrument number past 15, and *Music Mania*'s notes above 36. In each case the original reads whatever memory follows a table, so only the build's own memory can answer.
 - **Two voices with option 2 or 7 on the same row:** the later voice in channel order wins in the one V.3 case tested, but this hasn't been traced fully.
 - **Mod played once:** what happens at the end of its table.
+- **The Taipan music disk's player:** in three V.2 songs not on the disk (*jarre*, *saboteur2*, *gapulus*), an F note that brings in a new instrument still differs for a few ticks (an LFO's phase, a period off by one); in *party-time*, a synth whose ADSR table another voice's EG is rewriting starts at a different volume; and in *dark angel*, after an F note has stopped a channel, the volumes written to it while it is silent differ.
 
 ---
 
