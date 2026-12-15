@@ -42,6 +42,8 @@ public:
 	int speed(int song) const { return byte(header_ + 3 + song); }
 	int64_t track(int song, int voice) const { return table_ + word(table_ + 8 * song + 2 * voice); }
 	int64_t patterns() const { return patterns_; }
+	// Where voice v's synth buffer is in the file's variables (a memory-dump rip holds what it had).
+	int64_t buffer(int v) const { return header_ + 0x7A + 0x80 * v + 0x40; }
 	// Byte off of instrument i's record; i = -1 is "no instrument" (see the format doc).
 	uint8_t instrument(int i, int off) const;
 	// Where the header's offsets count from, relative to the file's start (0 but in one rip).
@@ -105,20 +107,28 @@ private:
 		int ins = -1;  // current instrument, -1 = none yet
 		bool active = false;
 		bool new_ins = false;  // $83 in the row being read
-		// $81, read and waiting for its note
+		// $81 read since the last note, and its target period
 		bool porta = false;
-		int porta_aa = 0, porta_bb = 0, porta_target = 0, porta_delay = 0;
+		int porta_target = 0;
 		// a running slide
 		bool sliding = false;
-		int slide_delay = 0, slide_n = 0, slide_k = 0, slide_start = 0, slide_target = 0, slide_note = 0;
+		// (The step counter starts the song at -1: a slide started by an $81 with no note after it, before
+		// any slide has started at a note, takes one step more.)
+		int slide_delay = 0, slide_n = 0, slide_k = -1, slide_start = 0, slide_target = 0, slide_note = 0;
 		int note = 0, next_note = -1;
 		bool loop_pending = false;
 		uint16_t loop = 0, length = 0;
 		int env = 0, phase = 0, sus = 0;
-		int vdelay = 0, vstep = 0, voff = 0;
+		// vibrato: delay, step (a byte) and limit copied at the note; a byte counter, stepping back
+		// after the limit, and the offset's sign
+		int vdelay = 0, vstep = 0, vlimit = 0, vcount = 0, voff = 0;
+		bool vback = false, vneg = false;
 		int arp_i = 0, arp_c = 0;
 		// pulse synth state, reset only by a note with $83 in its row (or with +$2E bit 1)
 		int pos = 0, pdir = 1, pc = 0, pdelay = 0, turns = 0;
+		// blend (type 2) state, reset by a note with $83 in its row (or with +$2E bit 3)
+		int bpos = 0;  // (before any reset: 0, as the original's variables start)
+		int bdir = 1, bdelay = 0, bturns = 0;
 	};
 
 	bool next_pattern(Voice &v);
@@ -127,6 +137,7 @@ private:
 	void note_on(Voice &v, int note, std::vector<Write> &w);
 	void effects(Voice &v, std::vector<Write> &w);
 	void pulse(Voice &v);
+	void blend(Voice &v);
 	int per(int ins, int note) const;
 	uint8_t rec(const Voice &v, int off) const { return m_.instrument(v.ins, off); }
 

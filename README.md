@@ -21,7 +21,8 @@ it. Use that, or a single one of the others if it's all you need. They have a lo
 - Output options: sample rate, stereo separation, interpolation (none, linear, cubic), Amiga output filters (A500,
   A1200 or none, plus the LED filter), anti-click volume ramping, loop count, fade-out, gain.
 - Clean-room replayers: written from descriptions of the formats, and checked tick by tick against the original
-  replayers running in an Amiga emulator, without reading any replayer's code. Each README says how closely they match.
+  replayers running in an Amiga emulator, without reading any replayer's code. Each README says how closely they match,
+  and [the clean-room method](docs/Clean-room-method.md) describes how they're made.
 - Also builds for the web as WebAssembly (wasm). For an example web-based player, please visit
   [modplayer](https://mods.chapzero.com).
 
