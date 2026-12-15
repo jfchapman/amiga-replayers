@@ -56,8 +56,15 @@ inline int asr(int x, int n) { return x >= 0 ? x >> n : -((-x + (1 << n) - 1) >>
 inline int scale(int l6, int v) {
 	if (l6 <= 0)
 		return 0;
-	v = std::clamp(v, 0, 63);
+	v &= 63;  // the settings wrap: $40 is 0 (the quietest), not 64
 	return std::min(l6, l6 * v / 63 + 1);
+}
+
+// Generator byte 7: the values that start a generator at D, falling, instead of at 0, rising.
+// Measured for all 256 values (the same for every note, type and depth tried); no rule found.
+bool starts_high(int b) {
+	return (b >= 7 && b <= 9) || b == 13 || (b >= 15 && b <= 78) || (b >= 190 && b <= 192) ||
+	       (b >= 194 && b <= 196) || b == 228;
 }
 
 inline int log2_of(int n) {
@@ -112,6 +119,7 @@ void Replayer::reset_voices() {
 			vo.active = true;
 			vo.top = vo.pos = m_.tracks()[size_t(t)];
 			vo.instrument = song_->voice_instrument[v] ? song_->voice_instrument[v] : song_->instrument ? song_->instrument : 1;
+			vo.random = song_->wait_min[v] ? 1 : 0;  // the song's first tick is as 3 ticks after an end
 		}
 	}
 }
@@ -124,12 +132,17 @@ bool Replayer::ends_track(const Voice &vo, uint32_t at) const {
 			return false;
 	for (int guard = 0; guard < 64; guard++, at += 2) {
 		const uint8_t a = u8(at);
-		if (a == 0x80)
+		if ((a & 0x8F) == 0x80)
 			return true;
-		if (a != 0x87)
+		if ((a & 0x8F) != 0x87)
 			return false;
 	}
 	return false;
+}
+
+// Song bytes 38-45: the minimum and range of a random wait (range 0: no limit).
+int Replayer::random_wait(int v) {
+	return song_->wait_min[v] + ((draw() >> 4) & ((song_->wait_range[v] - 1) & 0xFF));
 }
 
 uint16_t Replayer::draw() {
@@ -141,13 +154,47 @@ uint16_t Replayer::draw() {
 void Replayer::read_track(int v) {
 	Voice &vo = voice_[v];
 	for (int guard = 0; guard < 4096; guard++) {
-		const bool picked = vo.pick_end != 0;
-		const uint32_t after = vo.pick_end;
-		vo.pick_end = 0;
-		const uint8_t a = u8(vo.pos), b = u8(vo.pos + 1);
+		// A random-wait voice (song bytes 38-45, with a minimum) moves on only every 4th tick: on the
+		// first after its track ends (or the song's first tick) it draws a wait of W units; 4W - 4
+		// ticks later it chooses: its track's first pair, whatever its command, gives n, and one of
+		// the next n pairs, at random, names a track b, which is called, its first note read on the
+		// next tick. The called track's end is the voice track's end (the pairs after the n are never
+		// read); without a track b, the voice's track ends on that next tick. From its track's end to
+		// that note the voice holds its sound (see update).
+		if (vo.random == 1) {
+			const int off = ticks_ & 3;  // every 4th tick from the song's start (msplay starts songs on them)
+			if (off) {
+				vo.wait = 4 - off;
+				return;
+			}
+			vo.random = 2;
+			vo.wait = random_wait(v) * 4 - 4;
+			if (vo.wait > 0)
+				return;
+		}
+		if (vo.random == 2) {
+			vo.pos = vo.top;
+			const uint8_t n = u8(vo.pos + 1);
+			const uint32_t k = (draw() >> 4) & ((n - 1) & 0xFF);
+			const uint8_t b = u8(vo.pos + 2 + 2 * k + 1);
+			vo.random = 3;
+			if (b && size_t(b) < m_.tracks().size() && m_.tracks()[b]) {
+				Frame f;
+				f.call = f.ends = true;
+				vo.stack.push_back(f);
+				vo.pos = m_.tracks()[b];
+				vo.random = 4;
+			}
+			vo.wait = 1;
+			return;
+		}
+		const bool empty = vo.random == 3;
+		if (vo.random == 4)
+			vo.random = 0;  // the chosen track's first note
+		const uint8_t a = empty ? 0x80 : u8(vo.pos), b = empty ? 0 : u8(vo.pos + 1);
 		vo.pos += 2;
 		if (a >= 0x80) {
-			switch (a) {
+			switch (a & 0x8F) {  // only the low nibble counts: $90-$FF are $80-$8F
 			case 0x80: {
 				// End of a track: back to the caller, else the end of the voice's track.
 				bool returned = false;
@@ -156,20 +203,17 @@ void Replayer::read_track(int v) {
 					vo.stack.pop_back();
 					if (f.call) {
 						vo.pos = f.pos;
-						returned = true;
+						returned = !f.ends;
 						break;
 					}
 				}
 				if (returned)
 					break;
-				if (song_->wait_range[v] || song_->wait_min[v]) {
-					const uint16_t r = draw();
-					const int range = song_->wait_range[v];
-					const int w = song_->wait_min[v] + (range ? ((r >> 4) & (range - 1)) : 0);
-					vo.pos = vo.top;
-					vo.wait = std::max(1, (w - 1) * 4);
+				if (song_->wait_min[v]) {  // random waits (a range alone does nothing)
+					vo.random = 1;
+					vo.wait = 1;
 					vo.loops++;
-					cycle(vo, 0, ticks_ + vo.wait);
+					cycle(vo, 0, ticks_ + 3);
 					return;
 				}
 				if (song_->loop) {
@@ -185,19 +229,32 @@ void Replayer::read_track(int v) {
 				vo.velocity = b;
 				break;
 			case 0x83:
-				vo.instrument = b;
+				if (b)  // instrument 0 leaves the current one; numbers are 7 bits ($81 is 1)
+					vo.instrument = b & 0x7F;
 				break;
 			case 0x84:
-				if (b) {
-					const uint16_t r = draw();
+				// Random choice: one of the next b pairs, whatever it holds, is a call to the track
+				// named by its second byte, and the voice then goes on after the b pairs. The call goes
+				// to the track table's start plus that track's entry (its offset from the entry
+				// itself), 4 bytes per track number short of the track: into the record before, whose
+				// zero name padding reads as nothing. An entry of 0 (a missing track) makes no call: the
+				// voice plays on from the b pairs themselves.
+				if (b && calls(vo) < 8) {
+					const uint32_t k = (draw() >> 4) & uint32_t(b - 1);
+					const uint8_t t = u8(vo.pos + 2 * k + 1);
 					const uint32_t end = vo.pos + 2 * uint32_t(b);
-					vo.pos += 2 * uint32_t((r >> 4) & (b - 1));
-					vo.pick_end = end;
+					const uint32_t at = m_.track_table() + 4 * uint32_t(t);
+					const uint32_t offset = uint32_t(u8(at) << 24 | u8(at + 1) << 16 | u8(at + 2) << 8 | u8(at + 3));
+					if (offset) {
+						vo.stack.push_back(Frame{true, end, 0});
+						vo.pos = m_.track_table() + offset;
+					}
 				}
-				break;
+				continue;
 			case 0x85:
-				if (b && size_t(b) < m_.tracks().size() && m_.tracks()[b]) {
-					vo.stack.push_back(Frame{true, picked ? after : vo.pos, 0});
+				// Calls nest 8 deep; a call past that is skipped.
+				if (b && size_t(b) < m_.tracks().size() && m_.tracks()[b] && calls(vo) < 8) {
+					vo.stack.push_back(Frame{true, vo.pos, 0});
 					vo.pos = m_.tracks()[b];
 				}
 				continue;
@@ -224,23 +281,16 @@ void Replayer::read_track(int v) {
 			default:
 				break;
 			}
-			if (picked)
-				vo.pos = after;
 			continue;
 		}
 		// A note (0 = note off) and its length.
 		int len = b & 0x7F;
 		const bool tie = (b & 0x80) != 0;
 		if (len == 0) {
-			if (!tie) {
-				if (picked)
-					vo.pos = after;
+			if (!tie)
 				continue;
-			}
 			len = 256;
 		}
-		if (picked)
-			vo.pos = after;
 		trigger(v, a, tie);
 		vo.wait = len;
 		return;
@@ -251,6 +301,7 @@ void Replayer::read_track(int v) {
 void Replayer::trigger(int v, int note, bool tie) {
 	Voice &vo = voice_[v];
 	vo.started = true;
+	vo.slow = 0;  // song byte 32's count starts again at every note, note off and tie
 	if (note == 0) {
 		if (vo.env_phase != 2)
 			vo.held_phase = vo.env_phase;
@@ -287,9 +338,15 @@ void Replayer::trigger(int v, int note, bool tie) {
 		if (bl.target == 0)
 			continue;  // an unused slot keeps (and freezes) whatever ran in it before, direction too
 		g.rising = true;
+		g.stopped = false;
 		g.delay = bl.delay;
 		// A delayed vibrato waits at its centre (no offset); everything else waits at 0.
 		g.y = (bl.delay && bl.target == 1) ? bl.w[2] / 2 : 0;
+		if (starts_high(bl.start)) {  // falling, from D (a delayed vibrato from its centre)
+			if (!(bl.delay && bl.target == 1))
+				g.y = bl.w[2];
+			g.rising = false;
+		}
 	}
 }
 
@@ -308,8 +365,9 @@ void Replayer::update(int v, std::vector<Write> &out) {
 	Voice &vo = voice_[v];
 	if (!vo.started || size_t(vo.instrument) >= m_.instruments().size())
 		return;
-	if (vo.ended) {
-		// A finished voice freezes: its last registers, written again every tick.
+	if (vo.ended || vo.random) {
+		// A finished voice freezes: its last registers, written again every tick. So does a
+		// random-wait voice from its track's end to its next note.
 		for (const Write &w : vo.last)
 			out.push_back(w);
 		return;
@@ -318,10 +376,16 @@ void Replayer::update(int v, std::vector<Write> &out) {
 	if (!in.present)
 		return;
 
+	// Song byte 32 slows the envelope and the generators: they move on the note's first tick and
+	// then every (byte 32 + 1)th tick.
+	const bool moves = vo.slow == 0;
+	vo.slow = vo.slow >= (song_->slow > 0x80 ? 0 : song_->slow) ? 0 : vo.slow + 1;  // above $80: as 0
+
 	// The volume envelope (block 0).
 	const Block &env = in.block[0];
 	const int l1 = env.w[0], l2 = env.w[1];
-	if (vo.env_phase == 0) {
+	if (!moves) {
+	} else if (vo.env_phase == 0) {
 		vo.level += env.w[2];
 		if (vo.level >= l1) {
 			vo.level = l1;
@@ -337,12 +401,14 @@ void Replayer::update(int v, std::vector<Write> &out) {
 	for (int k = 1; k < 5; k++) {
 		const Block &b = in.block[k];
 		Gen &g = vo.gen[k];
-		if (b.target == 0)
+		if (b.target == 0 || !moves)
 			continue;
 		if (g.delay > 0) {
 			g.delay--;
 			continue;
 		}
+		if (g.stopped)
+			continue;
 		const int d = b.w[2];
 		if (g.rising) {
 			g.y += b.w[3];
@@ -355,6 +421,7 @@ void Replayer::update(int v, std::vector<Write> &out) {
 			if (g.y <= 0) {
 				g.y = 0;
 				g.rising = true;
+				g.stopped = b.once != 0;
 			}
 		}
 	}
@@ -371,11 +438,11 @@ void Replayer::update(int v, std::vector<Write> &out) {
 	int period = 0;
 	uint32_t lc = silence_;
 	int len_words = 2;
-	int wave_len = 0;
+	int wave_len = 0, wave_class = 0;
 	uint32_t wave_at = 0;
 
 	auto pick_wave = [&]() {
-		// Type 0 and 1: the waveform for the note's band (osc bytes 5-9), else byte 4.
+		// Types 0, 1 and 3: the waveform for the note's band (osc bytes 5-11), else byte 4.
 		vo.wave_note = n;
 		// The bands start at $26: $26-$31 byte 6, $32-$3D byte 7, and so on (the period stays
 		// above 226).
@@ -388,6 +455,7 @@ void Replayer::update(int v, std::vector<Write> &out) {
 		if (size_t(w) < m_.waves().size() && m_.waves()[size_t(w)].present) {
 			wave_at = m_.waves()[size_t(w)].data;
 			wave_len = m_.waves()[size_t(w)].length;
+			wave_class = m_.waves()[size_t(w)].size_class;
 		}
 	};
 
@@ -397,20 +465,14 @@ void Replayer::update(int v, std::vector<Write> &out) {
 		break;
 	}
 	case 0:
-	case 1: {
+	case 1:
+	case 3: {  // type 3 (a sample, played once) picks and tunes its waveform as type 0 does
 		pick_wave();
-		const int eff = in.type == 1 ? wave_len / 2 : wave_len;
-		if (eff > 0)
-			period = table_period(n - 24 - 12 * (6 - log2_of(eff)));
-		break;
-	}
-	case 3: {
-		const int w = in.wave[0];
-		if (size_t(w) < m_.waves().size() && m_.waves()[size_t(w)].present) {
-			wave_at = m_.waves()[size_t(w)].data;
-			wave_len = m_.waves()[size_t(w)].length;
-		}
-		period = table_period(n);
+		// Tuned by the waveform's size class, not its length: class c is an octave below c - 1, and
+		// type 1 (half the wave sounds) an octave lower again. Classes above 7 read outside the period
+		// table in the original (no waveform has one); the table is extended by octaves here.
+		if (wave_len > 0)
+			period = table_period(n - 12 * (wave_class + (in.type == 1 ? 1 : 0)));
 		break;
 	}
 	default:
@@ -426,31 +488,33 @@ void Replayer::update(int v, std::vector<Write> &out) {
 	// for the other types, whatever the note and waveform.
 	const int so = in.type == 2 ? s : 4;
 	int volume_level = vo.level;
-	int offset4 = in.offset, steps7 = in.steps, window = 0, vibrato = 0;
+	int offset4 = in.offset, steps7 = in.steps, window = 0, pitch = 0;
+	// Type 1's window: osc byte 1 and the target 3 generators' high bytes, added up (a 16-bit word, x 256).
+	int position = in.window << 8;
+	const int window_shift = 9 + wave_class;  // by the size class too
 	for (int k = 1; k < 5; k++) {
 		const Block &b = in.block[k];
 		if (b.target == 0)
 			continue;
 		const int e = effective(b, vo.gen[k]);
-		switch (b.target) {
+		switch (b.target >= 7 ? 7 : b.target) {  // targets 8-255 act as 7
 		case 1:
-			vibrato += b.w[2] / 2 - e;  // summed, then scaled once
+			pitch += asr(b.w[2] / 2 - e, 8);
 			break;
 		case 2:
 			volume_level -= e;
 			break;
 		case 3:
-			if (wave_len >= 4)
-				window += 2 * (e >> (17 - log2_of(wave_len)));
+			position += e & 0xFF00;  // only the high byte counts
 			break;
 		case 4:
 			offset4 += e >> 8;
 			break;
 		case 5:
-			period += asr(e << so, 9);
+			pitch += asr(e, 5);
 			break;
 		case 6:
-			period += asr(((32 - e) << so) - 1, 9);
+			pitch -= asr(e, 5);
 			break;
 		case 7:
 			steps7 += e >> 8;
@@ -459,7 +523,9 @@ void Replayer::update(int v, std::vector<Write> &out) {
 			break;
 		}
 	}
-	period += asr(vibrato << so, 12);
+	// The vibratos and slides, each cut to 1/16 of a period unit, added up, shifted by the octave
+	// and rounded once.
+	period += asr(pitch << so, 4);
 
 	int vol = std::clamp(volume_level, 0, 0xFFFF) >> 10;
 	vol = scale(vol, vo.note_velocity >> 1);
@@ -475,15 +541,20 @@ void Replayer::update(int v, std::vector<Write> &out) {
 			vo.last_offset = o;
 			if (size_t(w) < m_.waves().size() && m_.waves()[size_t(w)].present) {
 				const Wave &wv = m_.waves()[size_t(w)];
-				const int mask = (wv.length >= 128 ? 128 : wv.length >= 64 ? 64 : wv.length) - 1;
+				// The two read positions step on, masked by the header's length - 1 at every step (for a
+				// power of two, as every real waveform is, that is a plain wrap; 48 gets stuck in 0-15).
+				const int mask = (wv.header_length - 1) & 0xFFFF;
 				const int m = steps7 & 0xFF;
 				const int hi = (m >> 4) ? (m >> 4) : 16, lo = (m & 15) ? (m & 15) : 16;
 				const int bytes = int(kBufferBytes) >> std::min(up, 4);
 				uint8_t *buf = &mem_[buffer_offset(v)];
+				int pa = 0, pc = 0;
 				for (int i = 0; i < bytes; i++) {
-					const int a = int8_t(u8(wv.data + uint32_t(((hi << up) * i + o) & mask)));
-					const int c = int8_t(u8(wv.data + uint32_t(((lo << up) * i) & mask)));
+					const int a = int8_t(u8(wv.data + uint32_t((pa + o) & mask)));
+					const int c = int8_t(u8(wv.data + uint32_t(pc)));
 					buf[i] = uint8_t(a + c);
+					pa = (pa + (hi << up)) & mask;
+					pc = (pc + (lo << up)) & mask;
 				}
 			}
 		}
@@ -496,6 +567,7 @@ void Replayer::update(int v, std::vector<Write> &out) {
 		len_words = std::max(1, wave_len / 2);
 		break;
 	case 1:
+		window = 2 * (int16_t(uint16_t(position)) >> window_shift);
 		lc = wave_at + uint32_t(window & std::max(0, wave_len / 2 - 1));
 		len_words = std::max(1, wave_len / 4);
 		break;

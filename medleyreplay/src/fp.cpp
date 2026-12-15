@@ -35,7 +35,7 @@ int s8(int b) { return b & 0x80 ? b - 256 : b; }
 int s16(int w) { return w & 0x8000 ? w - 65536 : w; }
 
 const int kMaxEvents = 10000;  // commands read for one event, at most (a track that never reaches a note)
-const size_t kMaxDepth = 64;   // calls and repeats deep, at most
+const size_t kMaxDepth = 64;   // calls deep, at most
 
 }  // namespace
 
@@ -123,7 +123,7 @@ bool FPModule::load(const uint8_t *p, size_t size) {
 					ok = this->u32(ptr) == 0;
 				}
 			}
-			if (ok && used >= 2 && u8(h + 0x18) > 0 && u8(h + 0x18) < 32 && u8(h + 0x19) >= 0x20 && u8(h + 0x19) <= 0x80) {
+			if (ok && used >= 2 && u8(h + 0x19) >= 0x20 && u8(h + 0x19) <= 0x80) {  // (any speed plays)
 				seen.insert(h);
 				songs_.push_back(h);
 			}
@@ -158,7 +158,7 @@ bool FPReplayer::start(int song, uint16_t) {
 		mem_.push_back(0);
 	silence_ = uint32_t(mem_.size());
 	mem_.resize(mem_.size() + 4, 0);
-	speed_ = m_.u8(h + 0x18);
+	speed_ = ((m_.u8(h + 0x18) - 1) & 7) + 1;  // 9 plays as 1, 0 and 16 as 8
 	tempo_ = m_.u8(h + 0x19);
 	shared_detune_ = 0;
 	ticks_ = 0;
@@ -166,20 +166,27 @@ bool FPReplayer::start(int song, uint16_t) {
 		Voice &vo = voice_[v];
 		vo = Voice();
 		const uint32_t track = m_.u32(h + 8 + 4 * uint32_t(v));
-		vo.pos = m_.u32(track + 8);
+		vo.pos = vo.start = m_.u32(track + 8);
 		vo.halted = track == 0;  // an unused voice
 		vo.base = vo.target = period_of(0);
 		vo.lc = silence_;
 		vo.entered.push_back({vo.pos, m_.hybris() ? 0 : -1});  // the Imploder's first step is at start-up
 	}
 	// The Imploder's replayer runs the sequencer once when the song starts (the first events are read,
-	// their waits counted) and steps the modulation tables, without a tick's output. Hybris's only
-	// silences the voices.
+	// their waits counted) and steps the modulation tables of a voice that starts with a note, without a
+	// tick's output. Hybris's only silences the voices.
 	if (!m_.hybris())
 		for (Voice &vo : voice_) {
 			sequence(vo);
-			for (Slot &sl : vo.slot)
-				slot_value(sl);
+			if (vo.stage < 4) {
+				for (Slot &sl : vo.slot)
+					slot_value(sl);
+			} else if (vo.env) {  // a rest after an instrument: its tables start without their delay, and
+				                  // skip an entry after the first tick
+				for (Slot &sl : vo.slot)
+					sl.wait = 0;
+				vo.startup_skip = true;
+			}
 		}
 	return true;
 }
@@ -202,7 +209,10 @@ void FPReplayer::jumped(Voice &vo, uint32_t body) {
 bool FPReplayer::events(Voice &vo, int &note, int &duration) {
 	for (int n = 0; n < kMaxEvents; n++) {
 		const uint32_t o = vo.pos;
-		const int a = m_.u8(o), b = m_.u8(o + 1);
+		int a = m_.u8(o);
+		const int b = m_.u8(o + 1);
+		if (a >= 0xC0 && a <= 0xCE)
+			a -= 0x40;  // $C0-$CE act as $80-$8E ($8F-$BF and $CF-$FF crash the original)
 		if (a < 0x80) {
 			vo.pos = o + 2;
 			note = a;
@@ -212,10 +222,11 @@ bool FPReplayer::events(Voice &vo, int &note, int &duration) {
 		switch (a) {
 		case 0x80:  // end of a body: back to the caller; at the top level the voice stops
 			if (vo.stack.empty()) {
-				vo.halted = true;
+				vo.halted = vo.frozen = true;
 				return false;
 			}
-			vo.pos = vo.stack.back();
+			vo.pos = vo.stack.back().ret;
+			vo.rep = vo.stack.back().rep;
 			vo.stack.pop_back();
 			break;
 		case 0x81:  // instrument; the next note restarts every table. Hybris keeps one detune (the
@@ -250,7 +261,7 @@ bool FPReplayer::events(Voice &vo, int &note, int &duration) {
 				vo.halted = true;
 				return false;
 			}
-			vo.stack.push_back(o + 6);
+			vo.stack.push_back({o + 6, vo.rep});
 			vo.pos = m_.u32(m_.u32(o + 2) + 8);
 			break;
 		case 0x87:  // jump to a track
@@ -258,24 +269,23 @@ bool FPReplayer::events(Voice &vo, int &note, int &duration) {
 			if (vo.stack.empty())
 				jumped(vo, vo.pos);
 			break;
-		case 0x88:  // repeat n times up to $89
-			if (vo.repeats.size() < kMaxDepth)
-				vo.repeats.push_back({o + 2, b, b, ticks_});
+		case 0x88:  // repeat n times up to $89 (0 = 256 times). One per voice: a nested one replaces it.
+			vo.rep.pos = o + 2;
+			vo.rep.count = vo.rep.plays = b;
+			vo.rep.tick = ticks_;
 			vo.pos = o + 2;
 			break;
 		case 0x89:
+		case 0x8A:  // as $89
 			vo.pos = o + 2;
-			if (!vo.repeats.empty()) {
-				Repeat &r = vo.repeats.back();
-				if (--r.count > 0) {
-					vo.pos = r.pos;
-					// A 255-play repeat at the top level: the voice has come round (as in Medley)
-					if (r.plays == 0xFF && vo.stack.empty() && r.count == 0xFE && vo.cycle_start < 0) {
-						vo.cycle_start = std::max(0, r.tick);
-						vo.cycle_length = std::max(1, ticks_ - r.tick);
-					}
-				} else {
-					vo.repeats.pop_back();
+			vo.rep.count = (vo.rep.count - 1) & 0xFF;
+			// Without a $88 before it the original goes back to whatever its pointer holds; here it goes on.
+			if (vo.rep.count && vo.rep.pos) {
+				vo.pos = vo.rep.pos;
+				// A 255-play repeat at the top level: the voice has come round (as in Medley)
+				if (vo.rep.plays == 0xFF && vo.stack.empty() && vo.rep.count == 0xFE && vo.cycle_start < 0) {
+					vo.cycle_start = std::max(0, vo.rep.tick);
+					vo.cycle_length = std::max(1, ticks_ - vo.rep.tick);
 				}
 			}
 			break;
@@ -287,11 +297,21 @@ bool FPReplayer::events(Voice &vo, int &note, int &duration) {
 			vo.tr_c = s8(b);
 			vo.pos = o + 2;
 			break;
-		case 0x8D:  // the voice halts (the original programs may release it; the songs' ripped
-		            // players don't)
-			vo.halted = true;
+		case 0x8D:  // (a word follows, ignored) Hybris's replayer stops the voice, which freezes; the
+		            // Imploders' starts its track again from the beginning, its tables from their first
+		            // entry without their delay
 			vo.pos = o + 4;
-			return false;
+			if (m_.hybris()) {
+				vo.halted = vo.frozen = true;
+				return false;
+			}
+			for (Slot &sl : vo.slot)
+				sl.index = sl.wait = 0;
+			vo.stack.clear();
+			vo.rep = Voice::Repeat();
+			vo.pos = vo.start;
+			jumped(vo, vo.pos);
+			break;
 		default:  // $8E (resets a row counter nothing here reads) and the unused ones
 			vo.pos = o + 2;
 			break;
@@ -307,7 +327,7 @@ void FPReplayer::sequence(Voice &vo) {
 	if (vo.wait <= 0) {
 		int note = 0, duration = 0;
 		if (events(vo, note, duration)) {
-			vo.wait = (duration & 0x7F) * speed_;
+			vo.wait = ((duration & 0x7F) ? duration & 0x7F : 256) * speed_;  // length 0 = 256
 			if (note == 0)
 				rest(vo);
 			else
@@ -323,8 +343,10 @@ void FPReplayer::load_slots(Voice &vo, uint32_t env, bool at_rest) {
 		const uint32_t th = m_.u32(so);
 		Slot &sl = vo.slot[k];
 		// A table keeps running through a rest if it's the same one, and through a note if it's
-		// free-running (flag bit 0) and no instrument command came since.
-		if (th && sl.on && sl.handle == th && (at_rest || ((m_.u8(so + 6) & 1) && !vo.reload)))
+		// free-running (flag bit 0, unless bit 7, play once, is set too) and no instrument command came
+		// since.
+		const bool free = (m_.u8(so + 6) & 0x81) == 1;
+		if (th && sl.on && sl.handle == th && (at_rest || (free && !vo.reload)))
 			continue;
 		sl = Slot();
 		if (!th)
@@ -333,11 +355,11 @@ void FPReplayer::load_slots(Voice &vo, uint32_t env, bool at_rest) {
 		sl.handle = th;
 		sl.table = m_.u32(th + 8);
 		sl.length = m_.u16(th + 12);
-		sl.shift = m_.u8(so + 4) & 15;
+		sl.shift = m_.u8(so + 4);
 		sl.delay = m_.u8(so + 5);
 		sl.flags = m_.u8(so + 6);
 		sl.invert = m_.u8(so + 7) != 0;
-		sl.wait = sl.flags & 1 ? 0 : sl.delay;
+		sl.wait = free || k == 3 ? 0 : sl.delay;  // slot 4 has no delay
 	}
 }
 
@@ -348,30 +370,46 @@ void FPReplayer::start_note(Voice &vo, int note, bool tie) {
 	const uint32_t E = m_.u32(vo.instr + 12);
 	vo.wave = W;
 	vo.raw = note;
-	vo.note = note + vo.tr_b + vo.tr_c + s8(m_.u8(W + 17));
+	vo.note = (note + vo.tr_b + vo.tr_c + s8(m_.u8(W + 17))) & 0x7F;  // the note number is 7 bits
 	vo.target = period_of(vo.note);
 	if (!vo.porta)
 		vo.base = vo.target;
-	if (tie) {
-		vo.reload = false;
-		if (m_.hybris())  // Hybris: a tie restarts the tables that aren't free-running, without their delay
+	if (tie && vo.env) {
+		// A tie takes the instrument's record (its volume) and goes back to the envelope stage a rest
+		// interrupted. After an instrument command it restarts every table, free-running ones too, from its
+		// first entry and without its delay; otherwise the tables carry on.
+		vo.env = E;
+		if (vo.stage >= 4)
+			vo.stage = vo.rest_stage;
+		if (vo.reload) {
+			load_slots(vo, E, false);
 			for (Slot &sl : vo.slot)
-				if (sl.on && !(sl.flags & 1))
-					sl.index = sl.wait = 0;
+				sl.wait = 0;
+		}
+		vo.reload = false;
 		return;
 	}
 	vo.env = E;
-	// The level restarts at the attack rate when the release pair's second byte (+25) is non-zero; with
-	// 0 a higher level carries on and the attack rises from there.
-	vo.level = m_.u8(E + 25) ? m_.u8(E + 18) : std::max(vo.level, int(m_.u8(E + 18)));
-	vo.stage = 0;
+	if (!tie) {  // (a tie as the voice's first sound starts the note but leaves the envelope as it is)
+		// The level restarts at the attack rate when the release pair's second byte (+25) is non-zero;
+		// with 0 a higher level carries on and the attack rises from there.
+		vo.carried = !m_.u8(E + 25) && vo.level > m_.u8(E + 18);
+		vo.level = vo.carried ? vo.level : m_.u8(E + 18);
+		vo.stage = 0;
+	}
 	load_slots(vo, E, false);
+	if (tie)  // (as after an instrument command: no delays)
+		for (Slot &sl : vo.slot)
+			sl.wait = 0;
 	vo.reload = false;
 	vo.arp_index = 0;
-	const uint32_t start = m_.u32(W + 8);
+	start_wave(vo, W);
+}
+
+void FPReplayer::start_wave(Voice &vo, uint32_t W) {
 	const int length = m_.u16(W + 12), flags = m_.u8(W + 16);
-	vo.lc = start;
-	vo.len = std::max(1, flags & 1 && !(flags & 2) ? length / 4 : length / 2);
+	vo.lc = m_.u32(W + 8);
+	vo.len = (flags & 1 ? length / 4 : length / 2) & 0xFFFF;  // (0 plays 65,536 words, as on Paula)
 	vo.oneshot = flags & 2 ? 1 : 0;
 }
 
@@ -380,14 +418,24 @@ void FPReplayer::start_note(Voice &vo, int note, bool tie) {
 // a one-shot instrument goes over to the silent loop.
 void FPReplayer::rest(Voice &vo) {
 	const uint32_t W = vo.instr ? m_.u32(m_.u32(vo.instr + 8) + 10) : 0;
-	vo.note = vo.raw + vo.tr_b + vo.tr_c + (W ? s8(m_.u8(W + 17)) : 0);
+	vo.note = (vo.raw + vo.tr_b + vo.tr_c + (W ? s8(m_.u8(W + 17)) : 0)) & 0x7F;
 	vo.target = period_of(vo.note);
 	if (!vo.porta)
 		vo.base = vo.target;
-	if (!vo.env || !vo.instr)
+	if (!vo.instr)
 		return;
-	vo.env = m_.u32(vo.instr + 12);
-	load_slots(vo, vo.env, true);
+	if (!vo.env) {  // before the voice's first note: the instrument runs silently, its tables going (a
+		            // window wave's window is written; any other sample isn't started)
+		vo.wave = W;
+		vo.env = m_.u32(vo.instr + 12);
+		load_slots(vo, vo.env, false);
+	} else {
+		vo.env = m_.u32(vo.instr + 12);
+		load_slots(vo, vo.env, true);
+		if (vo.stage < 4)
+			vo.rest_stage = vo.stage;
+	}
+	vo.reload = false;  // a rest uses up an instrument command's restart
 	if (vo.stage != 5)
 		vo.stage = 4;
 	if (m_.u8(W + 16) & 2) {
@@ -409,9 +457,24 @@ int FPReplayer::slot_value(Slot &sl) {
 			return 0;
 		sl.index = 0;
 	}
-	const int v = s8(m_.u8(sl.table + uint32_t(sl.index))) * (1 << sl.shift);
+	const int v = s8(m_.u8(sl.table + uint32_t(sl.index)));
 	sl.index++;
-	return sl.invert ? -v : v;
+	return v;
+}
+
+// A period slot: the table value shifted left by the shift (its count taken mod 64, as a word), inverted
+// if asked.
+int FPReplayer::period_slot(Slot &sl) {
+	const int v = slot_value(sl), s = sl.shift & 63;
+	const int w = s < 16 ? (v * (1 << s)) & 0xFFFF : 0;
+	return sl.invert ? -w : w;
+}
+
+// A window slot: twice the table value within $1FF bytes, shifted left by the shift (as a word; a shift
+// of $3F, $7F or $FF halves it, $F0-$FE clear it). Invert has no effect.
+int FPReplayer::window_slot(Slot &sl) {
+	const int m = (2 * slot_value(sl)) & 0x1FF, s = ((sl.shift + 1) & 63) - 1;
+	return s < 0 ? m >> 1 : s < 16 ? (m << s) & 0xFFFF : 0;
 }
 
 // The envelope: four (rate, target) byte pairs at +18. Stage 0 rises, 1 falls, 2 rises or falls
@@ -422,6 +485,14 @@ void FPReplayer::env_step(Voice &vo) {
 	auto rate = [&](int k) { return int(m_.u8(E + 18 + 2 * uint32_t(k))); };
 	auto target = [&](int k) { return int(m_.u8(E + 19 + 2 * uint32_t(k))); };
 	int L = vo.level, st = vo.stage;
+	// A stage whose target the level is at moves on at once, except an attack that carried the last
+	// note's level and is already there: it spends a tick there.
+	if (st == 0 && vo.carried && L == target(0)) {
+		vo.carried = false;
+		vo.stage = 1;
+		return;
+	}
+	vo.carried = false;
 	while (st < 3 && L == target(st))
 		st++;
 	if (st == 3 || st == 5) {
@@ -452,6 +523,16 @@ void FPReplayer::tick(std::vector<Write> &out) {
 		Voice &vo = voice_[v];
 		if (!vo.env)
 			continue;
+		if (vo.frozen) {  // its registers written again, its tables and envelope still
+			if (vo.written) {
+				out.push_back(Write{uint8_t(v), Reg::LC, vo.last_lc});
+				out.push_back(Write{uint8_t(v), Reg::LEN, uint32_t(vo.last_len)});
+				out.push_back(Write{uint8_t(v), Reg::PER, uint32_t(vo.last_per)});
+				out.push_back(Write{uint8_t(v), Reg::VOL, uint32_t(vo.last_vol)});
+				out.push_back(Write{uint8_t(v), Reg::DMA_ON, 0});
+			}
+			continue;
+		}
 		const uint32_t E = vo.env;
 		if (vo.porta && vo.base != vo.target)
 			vo.base = vo.base > vo.target ? std::max(vo.base - vo.porta, vo.target) : std::min(vo.base + vo.porta, vo.target);
@@ -464,14 +545,14 @@ void FPReplayer::tick(std::vector<Write> &out) {
 			} else {
 				vo.arp_index++;
 			}
-			per = period_of(vo.note + s8(a));
+			per = period_of((vo.note + s8(a)) & 0x7F);
 		}
 		if (!m_.hybris())
 			per += s16(m_.u16(E + 14)) >> 8;  // the instrument's own detune
 		else if (v == 0)
 			per += shared_detune_;
-		per += slot_value(vo.slot[0]) + slot_value(vo.slot[1]);
-		const int window = slot_value(vo.slot[2]) + slot_value(vo.slot[3]);
+		per += period_slot(vo.slot[0]) + period_slot(vo.slot[1]);
+		const int window = window_slot(vo.slot[2]) + window_slot(vo.slot[3]);
 		if (vo.oneshot) {  // the sample on its first tick, then the silent loop (until the next note)
 			if (vo.oneshot > 1) {
 				vo.lc = silence_;
@@ -479,13 +560,24 @@ void FPReplayer::tick(std::vector<Write> &out) {
 			} else {
 				vo.oneshot = 2;
 			}
-		} else if (vo.slot[2].on || vo.slot[3].on) {
-			vo.lc = m_.u32(vo.wave + 8) + uint32_t((2 * window) & 0x1FF);
+		} else if ((m_.u8(vo.wave + 16) & 3) == 1) {  // a window (not a one-shot's) moves with slots 3 and 4
+			vo.lc = m_.u32(vo.wave + 8) + uint32_t(window);
+			vo.len = (m_.u16(vo.wave + 12) / 4) & 0xFFFF;
 		}
 		const int vol = (vo.level * m_.u8(E + 8) * 255) >> 18;
+		vo.written = true;
+		vo.last_lc = vo.lc;
+		vo.last_len = vo.len;
+		vo.last_per = per & 0xFFFF;  // a word: a period below 0 wraps
+		vo.last_vol = vol;
+		if (vo.startup_skip) {
+			vo.startup_skip = false;
+			for (Slot &sl : vo.slot)
+				slot_value(sl);
+		}
 		out.push_back(Write{uint8_t(v), Reg::LC, vo.lc});
 		out.push_back(Write{uint8_t(v), Reg::LEN, uint32_t(vo.len)});
-		out.push_back(Write{uint8_t(v), Reg::PER, uint32_t(std::clamp(per, 0, 0xFFFF))});
+		out.push_back(Write{uint8_t(v), Reg::PER, uint32_t(vo.last_per)});
 		out.push_back(Write{uint8_t(v), Reg::VOL, uint32_t(vol)});
 		out.push_back(Write{uint8_t(v), Reg::DMA_ON, 0});
 		env_step(vo);

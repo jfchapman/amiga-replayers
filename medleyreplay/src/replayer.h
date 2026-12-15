@@ -73,10 +73,12 @@ private:
 		int count = 0;       // repeat: plays left, 0 = for ever
 		int plays = 0;       // repeat: the plays it was given
 		int tick = 0;        // repeat: the tick it started
+		bool ends = false;   // call: a random-wait voice's choice, whose end is the track's end
 	};
 	struct Gen {
 		int y = 0;
 		bool rising = true;
+		bool stopped = false;  // byte 3: fell back to 0
 		int delay = 0;
 	};
 	struct Voice {
@@ -86,7 +88,7 @@ private:
 		uint32_t pos = 0;      // the next pair to read
 		uint32_t top = 0;      // the track's start
 		std::vector<Frame> stack;
-		uint32_t pick_end = 0;  // after an $84 choice: where the entries end (0 = none)
+		int random = 0;        // a random-wait voice waiting: 1 draw its wait, 2 choose, 3 end, 4 play
 		int wait = 0;          // ticks until the next pair is read
 		int pause = 0;         // random wait, in 4-tick units, before the track starts again
 		int instrument = 1;    // voices start with instrument 1
@@ -101,6 +103,7 @@ private:
 		// Instrument state for the note.
 		int level = 0;
 		int env_phase = 0;     // 0 attack, 1 decay/sustain, 2 release
+		int slow = 0;          // song byte 32's count, from the note's start
 		int held_phase = 0;    // the phase a note off interrupted (a tie goes back to it)
 		Gen gen[5];
 		bool rebuild = true;
@@ -117,6 +120,10 @@ private:
 	int effective(const Block &b, const Gen &g) const;
 	uint16_t draw();
 	bool ends_track(const Voice &vo, uint32_t at) const;
+	int random_wait(int v);  // draws a random-wait voice's wait, in 4-tick units
+	static int calls(const Voice &vo) {  // calls under way (they nest 8 deep)
+		return int(std::count_if(vo.stack.begin(), vo.stack.end(), [](const Frame &f) { return f.call; }));
+	}
 	static void cycle(Voice &vo, int from, int to) {
 		if (vo.cycle_start < 0) {
 			vo.cycle_start = from;

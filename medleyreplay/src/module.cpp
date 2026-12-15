@@ -69,12 +69,14 @@ bool Module::load(const uint8_t *p, size_t size) {
 		s.tempo = u8(o + 24);
 		s.instrument = u8(o + 30);
 		s.transpose = int8_t(u8(o + 31));
+		s.slow = u8(o + 32);
 		s.loop = u8(o + 33) != 0;
 		s.detune = u8(o + 34);
 		s.detune_ticks = u8(o + 35);
 		s.master = u8(o + 36);
 	}
 
+	track_table_ = 8 + u32(8);
 	tracks_.assign(t[1].size(), 0);
 	track_names_.assign(t[1].size(), std::string());
 	for (size_t i = 1; i < t[1].size(); i++)
@@ -92,7 +94,8 @@ bool Module::load(const uint8_t *p, size_t size) {
 		const uint32_t b = o + 16;
 		in.present = true;
 		in.name = name(o);
-		in.type = u8(b);
+		in.type = u8(b) > 3 ? 3 : u8(b);  // types 4-255 play as type 3
+		in.window = u8(b + 1);
 		in.offset = u8(b + 2);
 		in.transpose = int8_t(u8(b + 3));
 		for (int k = 0; k < 8; k++)
@@ -104,8 +107,10 @@ bool Module::load(const uint8_t *p, size_t size) {
 			bl.target = u8(g);
 			bl.square = u8(g + 1);
 			bl.hold = u8(g + 2);
+			bl.once = u8(g + 3);
 			bl.invert = u8(g + 5);
 			bl.delay = u8(g + 6);
+			bl.start = u8(g + 7);
 			for (int w = 0; w < 5; w++)
 				bl.w[w] = u16(g + 8 + 2 * w);
 		}
@@ -120,7 +125,8 @@ bool Module::load(const uint8_t *p, size_t size) {
 		w.present = true;
 		w.name = name(o);
 		w.data = o + 24;
-		w.length = u16(o + 16);
+		w.length = w.header_length = u16(o + 16);
+		w.size_class = u8(o + 20);
 		if (w.data + w.length > data_.size())
 			w.length = uint16_t(data_.size() - w.data);
 	}

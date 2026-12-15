@@ -69,17 +69,22 @@ private:
 		int length = 0, delay = 0, shift = 0, flags = 0, index = 0, wait = 0;
 		bool invert = false;
 	};
-	struct Repeat {
-		uint32_t pos;
-		int count;
-		int plays;  // as given
-		int tick;   // when it started
-	};
 	struct Voice {
 		uint32_t pos = 0;
-		std::vector<uint32_t> stack;
-		std::vector<Repeat> repeats;
-		bool halted = false;
+		uint32_t start = 0;  // its track's first body
+		// One repeat per voice ($88 n ... $89): a nested $88 replaces the one before, but a call keeps the
+		// caller's, which its return gives back.
+		struct Repeat {
+			uint32_t pos = 0;
+			int count = 0, plays = 0, tick = 0;
+		} rep;
+		struct Frame {
+			uint32_t ret;
+			Repeat rep;
+		};
+		std::vector<Frame> stack;
+		bool halted = false;  // its track is read no more
+		bool frozen = false;  // and it writes its last registers again, its tables and envelope still
 		int wait = 0;
 		uint32_t instr = 0;  // 0 = none yet
 		int tr_b = 0, tr_c = 0;
@@ -89,13 +94,20 @@ private:
 		int raw = 0, note = 0;
 		bool reload = false;
 		int base = 0, target = 0;
-		int level = 0, stage = 3;
+		int level = 0, stage = 2;  // (a tie as the first note keeps these: the level jumps to stage 2's target)
+		int rest_stage = 0;
+		bool carried = false;
+		bool startup_skip = false;  // Imploder: a song starting with a rest skips a table entry after tick 0  // the note started with the last note's level (above the attack rate)  // the stage a rest interrupted (a tie after the rest goes back to it)
 		uint32_t env = 0;    // 0 = no note yet
 		uint32_t wave = 0;
 		Slot slot[4];
 		uint32_t lc = 0;
 		int len = 2;
 		int oneshot = 0;
+		// What was last written: a voice that stops writes it again every tick.
+		bool written = false;
+		uint32_t last_lc = 0;
+		int last_len = 0, last_per = 0, last_vol = 0;
 		// Loop analysis: the tick each top-level body was entered, and the voice's first cycle.
 		std::vector<std::pair<uint32_t, int>> entered;
 		int cycle_start = -1, cycle_length = 0;
@@ -105,8 +117,11 @@ private:
 	void sequence(Voice &vo);
 	void start_note(Voice &vo, int note, bool tie);
 	void rest(Voice &vo);
+	void start_wave(Voice &vo, uint32_t wave);
 	void load_slots(Voice &vo, uint32_t env, bool at_rest);
 	int slot_value(Slot &sl);
+	int period_slot(Slot &sl);
+	int window_slot(Slot &sl);
 	void env_step(Voice &vo);
 	void jumped(Voice &vo, uint32_t body);
 

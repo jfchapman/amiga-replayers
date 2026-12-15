@@ -20,6 +20,7 @@ struct Song {
 	uint8_t voice_instrument[4] = {};  // bytes 26-29: each voice's instrument until a track sets one
 	uint8_t instrument = 0;   // byte 30: the same for voices without one (both 0: instrument 1)
 	int8_t transpose = 0;     // byte 31
+	uint8_t slow = 0;         // byte 32: the envelope and generators move every (slow + 1)th tick of a note
 	bool loop = false;        // byte 33
 	uint8_t detune = 0;       // byte 34: detune pattern 1-5 (0 = none)
 	uint8_t detune_ticks = 0; // byte 35: ticks per step
@@ -33,14 +34,17 @@ struct Block {
 	uint8_t target = 0;
 	uint8_t square = 0;   // byte 1
 	uint8_t hold = 0;     // byte 2
+	uint8_t once = 0;     // byte 3: not 0 = the generator stops when it falls back to 0
 	uint8_t invert = 0;   // byte 5
 	uint8_t delay = 0;    // byte 6
+	uint8_t start = 0;    // byte 7: some values start the generator at D, falling (Replayer::starts_high)
 	uint16_t w[5] = {};   // words at 8, 10, 12, 14, 16
 };
 
 struct Instrument {
 	std::string name;
-	uint8_t type = 0;      // osc byte 0
+	uint8_t type = 0;      // osc byte 0 (0-3; 4-255 read as 3)
+	uint8_t window = 0;    // osc byte 1 (type 1: added to the window position, x 256)
 	uint8_t offset = 0;    // osc byte 2 (type 2: read A's offset)
 	int8_t transpose = 0;  // osc byte 3
 	uint8_t wave[8] = {};  // osc bytes 4-11: byte 4, then one per band from $1A-$25 up
@@ -52,7 +56,9 @@ struct Instrument {
 struct Wave {
 	std::string name;   // "Unnamed" for most synth waveforms (the editor's default)
 	uint32_t data = 0;  // offset of the samples in data()
-	uint16_t length = 0;
+	uint16_t length = 0;         // bytes in the file (the header's, cut at the file's end)
+	uint16_t header_length = 0;  // the header's: type 2's reads are masked with it
+	uint8_t size_class = 0;  // byte 20: 256 >> class bytes (0 for samples); types 0 and 1 tune by it
 	bool present = false;
 };
 
@@ -67,6 +73,7 @@ public:
 
 	const std::vector<Song> &songs() const { return songs_; }          // index 0 unused
 	const std::vector<uint32_t> &tracks() const { return tracks_; }    // track body offsets, 0 = none
+	uint32_t track_table() const { return track_table_; }               // the track table's entry 0
 	const std::vector<std::string> &track_names() const { return track_names_; }
 	const std::vector<Instrument> &instruments() const { return instruments_; }
 	const std::vector<Wave> &waves() const { return waves_; }
@@ -81,6 +88,7 @@ private:
 	std::vector<uint8_t> data_;
 	std::vector<Song> songs_;
 	std::vector<uint32_t> tracks_;
+	uint32_t track_table_ = 0;
 	std::vector<std::string> track_names_;
 	std::vector<Instrument> instruments_;
 	std::vector<Wave> waves_;

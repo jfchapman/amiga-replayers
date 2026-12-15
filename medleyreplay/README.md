@@ -99,13 +99,16 @@ themselves. The format documents' sections on how they were measured describe th
 Compared against the original replayers:
 
 - **Medley:** modland's four modules (*Turbo Imploder 4.0*'s `imploder4`, `combat`, `atmos` and
-  `birdfx`) against the Medley Sound Editor's player. 36 of their 38 songs match exactly over 8,000
-  ticks (about 3 minutes), and the five longest over 30,000. The other two are birdfx's forests (see
-  below).
+  `birdfx`) against the Medley Sound Editor's player. All 38 songs match exactly over 8,000 ticks
+  (about 3 minutes), birdfx's random forests included, and the five longest over 30,000. Thousands of
+  test songs, each changing one byte of a command, song, instrument or waveform, match too, apart from
+  corners no song reaches (see the format document's open questions).
 - **Future Player:** Turbo Imploder 1.0 and 3.0 Turbo, *Hybris*'s title and in-game music, the Imploder
   1.9 demo, and the *Imploder* animation in the *Power Drift +1* crack intro (Computerbrains Cracking
   Service & Defjam), from savestates of the programs themselves. The first four match exactly over 3,000
-  ticks; the last two differ for one or two ticks at their very start.
+  ticks or more (Imploder 1.0 and *Hybris*'s title over 6,000); the last two differ for one or two ticks
+  at their very start and a few later ones. Over two thousand test songs, each changing one byte or
+  command, match *Hybris*'s and Turbo Imploder 1.0's replayers too, apart from corners no song reaches.
 - **Recordings:** WinUAE recordings of 29 Medley songs and 5 Future Player songs match in level and tone
   (gains within 0.5 dB, most within 0.1, and median band differences 0.1–2.5 dB). Loop lengths match to
   the millisecond. *Hybris*'s title music differs in tone in the game's own recording (about 5 dB per
@@ -114,12 +117,10 @@ Compared against the original replayers:
   the twelve files tried: five Medley songs and seven Future Player ones.
 
 Known differences from the Amiga:
-- birdfx's two forest songs start differently: the original staggers the voices' first random waits by
-  a rule that wasn't found. After that they make the same kind of choices, from the seed.
 - The programs' own handling of the music isn't included: the Imploders fade the music in over its first
   second or so, *Hybris* plays its sound effects on voice 3 during the level music, and a Future Player
-  command that halts a voice (until the program releases it) halts it for good here. None of modland's
-  songs reach that command.
+  command (`8D`) may have let the programs release a voice: here it does what the ripped replayers do.
+  None of modland's songs reach that command.
 - Songs play at their own tempo. Music disks and crack intros often play them once per video frame
   (49.92 Hz) instead, which changes their speed: *Hybris*'s in-game song runs about 13% faster on
   Dreamdealers' *Jukebox* music disk, and its title 3% slower.
