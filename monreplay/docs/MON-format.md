@@ -22,6 +22,25 @@ d0 (from 1). There are three builds, told apart by the target of the +4 jump:
 Builds B and C read their tables' end codes the same way and have the same synth instruments. Build C's
 patterns have fewer commands, with other numbers.
 
+Build A's replayer grew from game to game. Its versions are told apart by where the period table sits
+(the program's length), and differ in three things:
+
+| Period table | Rips | Arpeggios | Instrument +0 = 0 |
+|---|---|---|---|
+| $85E, $866 | Lord of the Rings | no | plays nothing |
+| $86C | Rubicon | no | plays nothing |
+| $86E | Death Trap, Dragon Wars title, Mysterious Worlds (most) | no | plays nothing |
+| $876 | Mysterious Worlds loader | no | plays nothing |
+| $880 | Conspiracy's intro | no | plays nothing |
+| $898 | Chinese Chess | no | plays nothing |
+| $8C6 | *Musicpack #3*'s Dragon Wars in-game copy (no modland rip) | yes | not known |
+| $8DE | Dragon Wars combat, end and game | yes | a sample, as any other |
+| $9BC | Mysterious Worlds end | yes | a synth, wave table at $1AA4 |
+| $AF4 | *Musicpack #3*'s Dragon Wars combat and end copies (no modland rip) | yes | a synth, wave table at $1E06 |
+
+Where arpeggios are "no", the replayer plays no arpeggio from instrument +14 or pattern F6 (F6 still
+takes its two bytes).
+
 ## Data
 
 | What | Where | Notes |
@@ -44,9 +63,9 @@ Every offset in the data counts from the song table. LC values are offsets into 
 | below $F000 | a pattern (offset from the song table) |
 | `F0xx` | transpose the following patterns by xx semitones (signed) |
 | `F1xx` | play the next pattern xx times |
-| `F2xx` | fade in: the master volume starts at 0 and steps up by 1 every xx ticks, to the song's |
-| `F3xx` | fade out: the master volume steps down by 1 every xx ticks |
-| `F5xx` | go to word xx of the list |
+| `F2xx` | fade in: the master volume starts at 0 and steps up by 1 every xx ticks (00: 256), to the song's |
+| `F3xx` | fade out: the master volume steps down by 1 every xx ticks (00: 256) |
+| `F5xx` | go to word xx of the list (a list may start with one) |
 | `F6xx` | stop: the first voice to reach one stops the song |
 
 The commands in front of each list's first pattern are read when the song starts.
@@ -55,20 +74,23 @@ The commands in front of each list's first pattern are read when the song starts
 
 | Bytes | Field |
 |---|---|
-| +0 | builds B and C: 0 a sample, 1 or 2 a synth (below). Build A: no effect found |
-| +1 | synths: ticks per waveform step (0 stays on the first). Build A: non-zero (with +0 = 0) a synth, in one replayer only |
-| +2 | word: base period. A note's period is (table[note + transpose] × base) >> 10 |
+| +0 | builds B and C: 0 a sample, anything else a synth (below; 1 and 2 are used). Build A: 0 plays nothing (the period and volume are written, but no LC, LEN or DMA on), a synth or a sample, by replayer (see Builds) |
+| +1 | synths: ticks per waveform step (0 stays on the first). Build A synths: not 0, the wave list starts again on every note; 0, it carries on |
+| +2 | word: base period. A note's period is (table[note + transpose] × base) >> 10, cut to 14 bits for builds B and C's samples (their synths and build A keep 16) |
 | +4 | long: the sample's offset; synths: word, the waveform list's offset |
 | +8 | word: length in words |
-| +A | word: loop start in words from the sample's start (the loop runs to the end); $FFFF no loop |
+| +A | word, signed: loop start from the sample's start, in words (builds A and B) or bytes (build C), the loop running to the end (LEN less the loop start as words, in every build); $FFFF no loop |
 | +C | word: the volume envelope's offset |
 | +E | volume |
-| +F | ticks per envelope value |
+| +F | ticks per envelope value (0: 256) |
 | +10 | word: the vibrato table's offset, 0 none |
 | +12 | vibrato delay in ticks |
-| +13 | ticks per vibrato value (0: no vibrato) |
-| +14 | word: the arpeggio table's offset, 0 none |
-| +16 | ticks per arpeggio value |
+| +13 | ticks per vibrato value (0: 256) |
+| +14 | word: the arpeggio table's offset, 0 none (ignored by the older build A replayers, see Builds) |
+| +16 | ticks per arpeggio value (0: 256) |
+
+Every offset (tables, waveforms, patterns) is a word from the song table, and the table and waveform
+offsets are signed: $8000 and up point before the song table.
 
 ### Table end codes
 
@@ -78,7 +100,9 @@ The commands in front of each list's first pattern are read when the song starts
 | Vibrato | `80 xx`: loop back xx values | `80 xx`: go to value xx |
 | Arpeggio | `80 xx`: loop back xx values | a byte $80 + i: go to value i |
 
-A vibrato or arpeggio position is a byte: stepping on, or looping back, wraps it within 256 values.
+A vibrato or arpeggio position is a byte: stepping on, or looping back, wraps it within 256 values. In
+builds B and C a code's target can be a code again, which is followed in turn, and an envelope that
+starts with a code goes to its target on the note's first tick.
 
 ### Patterns (builds A and B)
 
@@ -91,18 +115,22 @@ A vibrato or arpeggio position is a byte: stepping on, or looping back, wraps it
 | F3 nn ss | note nn, sliding over ss units to the next note byte, which gives the target and the length. The note starts at that byte, with the instrument current then |
 | F4 nn ss ll | slide the playing note to note nn over ss units (0: at once), lasting ll units |
 | F5 xx | rest for xx units |
-| F6 hh ll | arpeggio table hhll for the following notes, until the next F1 |
+| F6 hh ll | arpeggio table hhll for the following notes, until the next F1 (no effect in the older build A replayers) |
 | F9 xx | release the note and wait xx units (build A) |
 
-A unit is the song's speed in ticks.
+A unit is the song's speed in ticks. An event's length is a 16-bit count of ticks, so a length of 0 (or a
+speed of 0) is 65,536 ticks. Bytes $80–$EF act as $F0–$FF by their low nibble. The other bytes from F7
+on (F9 in build B) aren't commands: the original runs past its command table.
 
 ### Patterns (build C)
 
 | Bytes | Meaning |
 |---|---|
-| nn ll (nn < $80) | note nn, lasting ll units |
+| nn ll (nn up to $FA) | note nn, lasting ll units (past $7F the note reads past the period table) |
 | FE xx | instrument xx |
 | FF | the pattern's end |
+
+FB to FD do something else, not worked out: no song uses them.
 
 ## Ticks
 
@@ -122,7 +150,8 @@ voice computes its period and volume.
 - **Envelope:** the first value on the note's first tick, then the next every +F ticks, before the volume
   is computed.
 - **Vibrato:** from tick +12 of the note, a value every +13 ticks; the period is lowered by
-  value × (period >> 7), computed as the value is taken and held for its ticks.
+  value × (period >> 7), the period taken as an unsigned word, computed as the value is taken and held
+  for its ticks.
 - **Arpeggio:** a value every +16 ticks from the note's first tick (not on an event's last tick), added
   to the note. The note indexes the period table as a byte, unchecked: past the table it reads whatever
   follows. The arpeggio stays on the note that started (a note byte, or F3's target) through F4 slides,
@@ -133,8 +162,8 @@ voice computes its period and volume.
   an arpeggio applies on top. A note keeps the transpose it started with.
 - **F4:** takes the current instrument's vibrato (table, delay and speed) at the same position. A sliding
   F4 cancels a loop write still due.
-- **Fades:** a step every xx ticks. A fade-out ends on the tick the master volume reaches 1: that tick
-  is written, then DMA goes off on every voice and the song stops.
+- **Fades:** a step every xx ticks. A fade-out ends on the tick before the step that would take the
+  master volume from 1 to 0: that tick is written, then DMA goes off on every voice and the song stops.
 - **F6 stop:** nothing is written on that tick. On the tick before, when a voice's last tick looks ahead
   to the stop, no voice writes the DMA off it would write before its next note.
 
@@ -146,14 +175,20 @@ voice computes its period and volume.
 - **F4 at once:** the sample's LC, LEN and DMA on again, on that tick and the next, then the loop. DMA
   is already on, so the sample doesn't restart.
 - **Synths (builds B and C):** the waveform list holds words: `FFFD nnnn` sets LEN to nnnn, then
-  waveform offsets, one every +1 ticks (LEN, then LC), then `FFFF nnnn` goes back nnnn bytes. The
+  waveform offsets (signed), one every +1 ticks (LEN, then LC), then `FFFF nnnn` goes back nnnn bytes.
+  `FFFE nnnn` writes nnnn as the period on that step's tick, and the next waveform is taken on the same
+  step (*Gyroscope* uses it). Before a list's first `FFFD`, LEN is whatever the voice had. The
   waveforms are pulse waves in the rip's data, so the sound is pulse-width modulation. Type 1 starts its
   list again on every note. Type 2 carries on from where the last note left it, until an instrument
   command, which starts it again even for the same instrument.
-- **Build A synths:** only in the *Mysterious Worlds* end music, whose replayer is longer (its period
-  table is at $9BC). The list holds bytes: a wave number, `FE nn` (nn ticks per wave) and `FF nn` (go
-  back nn bytes). Wave n is the word pair (LEN, offset) at song table + $CD8 + 4n. LC and LEN are
-  written every tick.
+- **Build A synths:** in the two longest replayers (period table at $9BC or $AF4; see Builds), an
+  instrument with +0 = 0. The list (at +4's word) holds bytes: a wave number, `FE nn` (nn ticks per
+  wave) and `FF nn` (go back nn bytes). It starts with no step, on its first wave, until an `FE nn`.
+  Wave n is the word pair (LEN, signed offset from the song table) at the replayer's wave table + 4n,
+  a fixed place in each replayer ($1AA4 or $1E06 in the rip). LC and LEN are written every tick. With
+  +1 not 0 the list starts again on every note; with +1 = 0 it carries on from the last note until an
+  instrument command (F1). The tick that turns DMA off before a note counts as a step tick, unwritten;
+  the note's first tick doesn't.
 
 ## Hosts
 
@@ -178,6 +213,42 @@ ticks (four minutes) in 91 of the 94 subsongs in those savestates. The others:
 - Conspiracy's intro, at 5/6 speed (above).
 - The first tick of *Mysterious Worlds*' space music (both copies), from state the savestate left
   behind; exact from the second tick on.
+
+### Sweep
+
+A sweep then tried each byte and word of the format at its edge values (0, 1, 2, 3, 4, $10, $40, $7F,
+$80, $81, $FE, $FF and their word forms): 11,872 test songs, each patched into a savestate's rip in
+memory and played by the original and the library (`tests/monsweep.py` in the research repository).
+Every rule above that came from it (lengths and speeds of 0, signed offsets, the loop start, aliased
+pattern bytes, the 14-bit period, `FFFE`, chained table codes, build C's notes, build A's +0, the fade's
+end, a list starting with F5) holds on every savestate of its build. *Gyroscope*'s first subsong is the
+only modland song that changed: it uses `FFFE`, and now matches the original (its data in *Unreal*'s
+flying-level replayer) over 12,000 ticks.
+
+What still differs, by design or not worked out:
+
+- Bytes and order-list words that aren't commands (F7 on in patterns, F4 in order lists), instrument
+  numbers past the instruments, offsets that point outside the file or into the replayer's variables:
+  the original reads or runs whatever is there.
+- *Musicpack #3*'s *Dragon Wars* in-game replayer ($8C6) works its periods out differently even on a
+  plain song; its own music matches, and no modland rip uses this replayer. F6 in build B plays an
+  octave lower than the library.
+- A voice that plays a note before any instrument command: it reads whatever instrument state the
+  voice was left with (*Dragon Wars* game subsong 4's voice 1 does this, at volume 0).
+- Build A's envelope codes as a first value or right after another code.
+- The LEN of a synth before its list's first `FFFD`, which depends on what the voice played before.
+
+### Build markers
+
+A second pass, on 2026-12-13, ran the sweep's tests on every build A replayer there is. The modland rips'
+own replayers were run without their games: the rip written into a savestate's cleared memory, +0
+called once (it fills the replayer's handler table, as the games had done), +8 starting a subsong
+and +4 called once a tick. Run that way, each rip played exactly as its game's copy does, and the
+library matches all 74 modland subsongs on their own rips' replayers over 3,000 ticks. The only
+exception is the note before an instrument above, at volume 0. This is how the replayers in Builds
+were told apart, and it covered the two
+replayers no savestate holds: *Dragon Wars*' ($8DE, all three modland rips) and the *Mysterious
+Worlds* loader's ($876).
 
 ### Recordings
 

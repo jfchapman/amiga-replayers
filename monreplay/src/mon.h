@@ -35,14 +35,18 @@ public:
 	int64_t base() const { return base_; }  // the song table: data offsets count from here
 	int64_t song_entry(int song) const { return base_ + int64_t(entry_size_) * song; }
 	int64_t instrument(int n) const { return inst0_ + 0x40 * int64_t(n); }
-	// Build A synths' wave table, -1 if none (only the Mysterious Worlds end tune's replayer).
+	// Build A synths' wave table, -1 if none (only two replayers have one).
 	int64_t wave_table() const { return wave_table_; }
+	bool a_mutes() const { return a_mutes_; }
+	// Instrument arpeggios (+$14) and F6: every B and C replayer, and only some build A ones.
+	bool arpeggios() const { return arpeggios_; }
 
 private:
 	bool locate();
 	std::vector<uint8_t> d_;
 	bool b_ = false, c_ = false;
 	int64_t periods_ = 0, base_ = 0, inst0_ = 0, wave_table_ = -1;
+	bool a_mutes_ = false, arpeggios_ = true;
 	int entry_size_ = 12, nsongs_ = 0;
 };
 
@@ -73,6 +77,7 @@ private:
 		int count = 0;
 		bool gate = false, rest = false;
 		int inst = 0, note = 0, ntr = 0, inst_base = 0;
+		int inst_mask = 0xFFFF;  // the period's bits kept, for the instrument inst_base is from
 		int arp_note = 0, arp_ntr = 0;  // an arpeggio stays on the note started, through F4 slides
 		int vol_override = -1;
 		int32_t arp_override = -1;
@@ -96,6 +101,8 @@ private:
 		Dma dma = Dma::None;
 		Next next = Next::None;
 		bool synth = false, synth_a = false;
+		bool mute = false;  // build A, instrument +0 = 0 (no wave table): no sample writes
+		int syn_per = -1;   // a waveform list's FFFE nnnn: the period for this tick
 		int64_t syn_pos = 0;
 		int syn_step = 0, syn_count = 0, syn_len = 0x10, syn_inst = -1;
 		uint32_t syn_lc = 0;
@@ -103,7 +110,9 @@ private:
 		int smp_len = 0, smp_loop = 0;
 	};
 
-	int period_of(int note, int tr, int base) const;
+	int period_of(int note, int tr, int base, int mask) const;
+	int period_mask(int64_t inst) const;
+	int length(int units) const;
 	bool next_pattern(Voice &v);
 	void start_note(Voice &v, int note);
 	bool read_event(Voice &v);
@@ -111,6 +120,7 @@ private:
 	void start_slide(Voice &v, int note, int units);
 	void slide(Voice &v);
 	bool envelope(Voice &v);
+	int64_t table_code(int64_t start, int64_t pos) const;
 	void arpeggio(Voice &v);
 	int vibrato(Voice &v);
 	void do_fade();

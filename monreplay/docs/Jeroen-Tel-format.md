@@ -31,7 +31,7 @@ The rips differ in a few ways. The library tells them apart as follows.
 
 | | How it's recognised | Rips |
 |---|---|---|
-| No rest bytes; entries with bits 7 and 6 both set skip a byte | arpeggio table 0 is `00 00 00 00 FE` (the others: `00 00 FE`) | *Onslaught* |
+| Slides, $FE in order lists, voices the song doesn't use: see those sections | arpeggio table 0 is `00 00 00 00 FE` (the others: `00 00 FE`) | *Onslaught* |
 | PER/VOL written after the notes, with this tick's values | a 10-byte sequence of that build's program | *Insects in Space*, both *Tusker*s |
 | Order lists go back to per-voice loop positions | four byte constants 8 bytes apart early in the program | *Stormlord* title (7, 5, 8, 8); *Unreal* (all 0) |
 
@@ -49,6 +49,11 @@ the library plays every song at 49.9204 Hz (at most 0.3% slower).
 | +16 | byte | 4 × (number of voices − 1); $0C in every rip, all four voices |
 | +17 | byte | speed: one duration unit = (byte + 2) ticks |
 
+With fewer voices (+16 below $0C), voices 0 up to the number play and the others are left alone: no
+entries are read and nothing is written for them, except in *Onslaught*, which writes their PER (the
+period their record held), VOL 0 and DMA on every tick. A voice starts from its record's period, so a
+note-less start keeps the period the last song left there.
+
 Some song entries aren't songs: one of *Stormlord* title's points into pattern data, and one of
 *Unreal* title's has only transpose bytes. The library leaves out songs whose order lists use patterns
 that aren't there, or no patterns at all, and songs that play nothing.
@@ -61,10 +66,16 @@ Each voice steps through its own list of pattern numbers, one pattern after anot
   entries' notes and slide targets. It stays until the next one.
 - **$FF:** the list's end. When any voice reaches it, every voice's list position goes back to its
   loop position (0 unless the rip holds loop positions; see Versions), and that voice reads from there.
-  Voices are handled 3, 2, 1, 0 within a tick, so a voice already past on this tick keeps the pattern it
-  has just started. The others finish the pattern they are playing first.
-- **$FE** (not *Onslaught*): the song stops. All four voices' DMA goes off on that tick, and nothing is
-  written after.
+  Loop positions count bytes from the list's start, transpose bytes included, and may point past a
+  short list's end into the next one. Voices are handled 3, 2, 1, 0 within a tick, so a voice already
+  past on this tick keeps the pattern it has just started. A voice in the middle of a pattern goes on
+  at the same place in the pattern at its loop position (after any transpose bytes there, which take
+  effect).
+- **$FE:** the song stops (in every build). All four voices' DMA goes off on that tick. Later builds
+  write nothing after. In *Onslaught* the song goes on: the rest of that tick is skipped (the voice and
+  the ones after it in the tick only count the tick), and the voice reads the $FE again on its next
+  entry tick, so each time it comes round all four voices' DMA goes off.
+- A list whose first pattern number is $FE or $FF plays nothing.
 
 A song loops where all four voices start the pattern at their loop position on the same tick again.
 *Stormlord* title is a 3,840-tick introduction, then a 5,376-tick loop. *Onslaught*'s credits have
@@ -82,12 +93,11 @@ A pattern is a list of entries ending in $FF. Each entry:
 
 The instrument stays selected for following entries without one. A slide of speed 0 is no slide.
 
-Bits 7 and 6 together:
+Bits 7 and 6 together (in every build):
 
-- *Onslaught*: one byte is skipped, the next is the note; the instrument is kept and there is no slide.
-- later rips, $C0-$DF: a **rest byte**, alone: (d & $1F) + 1 units in which the note carries on.
-- later rips, $E0-$FE: an arpeggio byte (4 × table) and the note: the note plays that arpeggio table,
-  and the voice's following notes keep it until an entry with an instrument byte.
+- $C0-$DF: a **rest byte**, alone: (d & $1F) + 1 units in which the note carries on.
+- $E0-$FE: an arpeggio byte (4 × table) and the note: the note plays that arpeggio table, and the
+  voice's following notes keep it until an entry with an instrument byte.
 
 The note byte, after the transpose is added (as a byte): bits 0-6 are the note; bit 7 starts the
 note's vibrato without the instrument's delay, from the note's tick 1, even for an instrument whose
@@ -108,6 +118,11 @@ The playing note carries on: the period, slide, arpeggio and vibrato run on, wit
 first tick (which also counts towards the vibrato delay), and the volume fades from the value last
 written by the release level per tick, max(0, level).
 
+### Past an entry's end
+
+The release also runs when an entry's ticks (k) run past its duration, which happens when *Onslaught*
+skips a voice's entry tick (see $FE above): each such tick, level −= release, written as max(0, level).
+
 ## Instruments (34 bytes)
 
 | Offset | Meaning |
@@ -126,19 +141,25 @@ written by the release level per tick, max(0, level).
 | +$1A | word: vibrato step (period change per tick) |
 | +$1C | byte: arpeggio = 4 × table number |
 | +$1E | word: gate time in ticks (0 = none) |
+| +$20 | word: sample sweep (not 0 = on; see Paula) |
+
+The attack, decay, sustain, release and gate words are signed: a value of $8000 or more is negative. A
+negative release makes the level grow; a negative gate never triggers.
 
 ## Volume envelope
 
 A note starts at level 0 in its attack. The envelope steps on the note's even ticks (k = 0, 2, 4 ...):
 
-- attack: level += attack; once it passes the peak it is clamped to the peak and the decay starts
-  (landing exactly on the peak takes one more step)
-- decay: below the sustain level it jumps to it; above, level −= decay, clamped at sustain
+- attack: level += attack (a 16-bit word); once it passes the peak, compared unsigned, it is clamped to
+  the peak and the decay starts (landing exactly on the peak takes one more step)
+- decay: level −= decay (a word), compared signed with the sustain level and clamped at it; below the
+  sustain level it jumps to it
 
-On the note's last tick there is no step, and the volume written is max(0, level − release).
+On the note's last tick there is no step: level −= release, and max(0, level) is written and kept as
+the level.
 
-Gate time (when not 0): on the note's ticks k > gate, level −= release each tick (no envelope step)
-and max(0, level) is written, in place of the last-tick release.
+Gate time (when above 0): on the note's ticks k > gate, the same release runs each tick in place of the
+envelope step.
 
 ## Arpeggios
 
@@ -148,8 +169,9 @@ position; the offsets follow. Each tick the position advances (a note's tick 0 p
 - at $FF it goes to byte 0's position (a looping arpeggio)
 - at $FE it stays: the arpeggio has ended
 
-Until the arpeggio has ended, the period is note + offset (semitones in the period table); an offset
-with bit 7 set is a fixed note (bits 0-6). Slides and vibrato wait for the end: for table 0 that is
+Until the arpeggio has ended, the period is note + offset (semitones in the period table), bits 0-6 of
+the sum; an offset with bit 7 set is a fixed note (bits 0-6). A table whose first offset is $FE has
+ended at once: the note keeps the period the voice had. Slides and vibrato wait for the end: for table 0 that is
 the note's tick 3 in *Onslaught*; looping tables never end, so those instruments have no slides or
 vibrato. Only a note sets the position back; a hold carries it on, also when the hold changes the
 instrument (it can then point past the new table's end, and the bytes there are read). On the tick an
@@ -157,15 +179,18 @@ entry is read nothing moves.
 
 ## Slides
 
-The direction is fixed when the entry is read: up if the target note's period is above the entry's
-note's period, otherwise down. Once moving, the period changes by the speed per tick:
+The direction is fixed when the entry is read: up (towards longer periods) if the target note, bits
+0-6, is below the entry's transposed note byte compared as signed bytes (so a note byte of $80 or more
+counts as negative), otherwise down. The target's period is a signed word. Once moving, the period
+changes by the speed per tick, compared signed with the target:
 
 - up: passing the target clamps the period to it and ends the slide; landing exactly on it ends it on
   the next tick, with no change
 - down: reaching or passing the target clamps and ends it
 
-A note whose first slide step would already end the slide has no slide at all. A hold's slide always
-runs, from the current period.
+In *Onslaught* a note whose first slide step would already end the slide has no slide at all, and on
+the tick the step would have taken a running vibrato moves without stepping its counter. In the other
+builds the slide runs. A hold's slide always runs, from the current period.
 
 ## Vibrato
 
@@ -183,6 +208,12 @@ start/length. PER, VOL and DMA on are written every tick for voices 3 to 0, with
 the previous tick, before the notes are set up. The *Insects*/*Tusker* build writes them after, with
 this tick's values. Holds and rests write no DMA off or LC/LEN.
 
+**Sample sweep** (+$20 not 0): LC is written again on a note's later ticks, at sample start + 0, 1,
+2 ... (one more each time), so the sample's start moves through it. Which ticks depends on one toggle
+shared by all voices: voice 0's note sets it, voice 0's hold keeps it, and every other tick of voice 0
+(rests included) flips it. Voices 3 to 1 sweep on ticks where it is clear, voice 0 where it is set; no
+voice sweeps on its own entry ticks. The sweep's LC comes before the tick's repeat LC/LEN.
+
 Notes past the period table read on into the instrument pointers and records after it, as words. A
 pointer there reads as its value at the address the replayer runs from, so it depends on where the
 game loaded the rip: one note in *Insects in Space* reads a pointer's high word, period 6 in the game.
@@ -192,6 +223,25 @@ from any real load address, and Paula plays all such periods alike, at its faste
 
 A voice that plays a note before it has an instrument reads through a null pointer in the original;
 here it is silent.
+
+## Sweep
+
+A sweep ran the original replayers in four rips (*Onslaught*, *Unreal*'s menu, *Tusker*'s title and
+*Stormlord*'s title) with patched songs at edge values of every field: instrument words and bytes,
+entry, note, slide and arpeggio bytes, order-list bytes, list lengths and the song entry. Every result
+was compared per tick with the library; a second set of rips (*Unreal*'s title, *Insects in Space*,
+*Tusker* in-game) judged the same songs. The rules above include what it found. What still differs:
+
+- notes, instruments and arpeggio tables past the tables' ends, and arpeggio bytes that read the
+  replayer's live variables: the original reads whatever is there in the game
+- the start delay of *Unreal*'s menu rip, whose init holds a song back speed + 2 ticks (the library,
+  like the other builds, starts at once): at a speed of $FF the song never starts, and at +17 of $40
+  or more the delay runs past what the comparison allows for
+- a vibrato step of $100 or more: the original then leaves out the repeat LC/LEN on some note ends
+- an arpeggio table starting with $FE in *Unreal*: its period comes out 3 off; the other builds match
+- very short order lists in *Stormlord*'s title, where loop positions point past the lists
+
+None of these occur in a real song.
 
 ## How it was measured
 

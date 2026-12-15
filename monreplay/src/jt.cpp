@@ -125,9 +125,11 @@ bool JTModule::locate() {
 			}
 	}
 
-	// Onslaught's build has table 0 = 00 00 00 00 FE and no rest bytes; the later ones 00 00 FE.
-	rest_bytes_ = byte(arpeggio_table(0) + 2) == 0xFE;
-	immediate_ = std::search(d_.begin(), d_.begin() + songs_, kImmediateBuild, kImmediateBuild + 10) != d_.begin() + songs_;
+	records_ = var;
+	// Onslaught's build has table 0 = 00 00 00 00 FE; the later ones 00 00 FE.
+	onslaught_ = byte(arpeggio_table(0) + 2) != 0xFE;
+	const auto songs_at = d_.begin() + std::ptrdiff_t(songs_);
+	immediate_ = std::search(d_.begin(), songs_at, kImmediateBuild, kImmediateBuild + 10) != songs_at;
 	// Some builds hold each voice's loop position as four byte constants 8 bytes apart early in the
 	// program (stormlord title: 7, 5, 8, 8); the others go back to the lists' starts.
 	loop_ = {0, 0, 0, 0};
@@ -157,7 +159,7 @@ bool JTModule::valid_song(int song) const {
 			if (o < 0 || o >= int64_t(d_.size()))
 				return false;
 			const uint8_t b = d_[size_t(o)];
-			if (b == 0xFF || (b == 0xFE && rest_bytes_))
+			if (b == 0xFF || b == 0xFE)
 				break;
 			if (b >= 0xA0 && b < 0xE0)
 				continue;
@@ -194,13 +196,15 @@ JTReplayer::Instrument JTReplayer::read_instrument(int n) const {
 	i.repeat = uint32_t(m_.ptr(o + 8));
 	i.replen = m_.word(o + 0xC);
 	i.attack = m_.word(o + 0xE);
-	i.decay = m_.word(o + 0x10);
-	i.sustain = m_.word(o + 0x12);
-	i.release = m_.word(o + 0x14);
+	// Decay, sustain, release and gate are signed words.
+	i.decay = int16_t(m_.word(o + 0x10));
+	i.sustain = int16_t(m_.word(o + 0x12));
+	i.release = int16_t(m_.word(o + 0x14));
 	i.vib_delay = m_.word(o + 0x16);
 	i.vib_depth = m_.word(o + 0x18);
 	i.vib_step = m_.word(o + 0x1A);
-	i.gate = m_.word(o + 0x1E);
+	i.gate = int16_t(m_.word(o + 0x1E));
+	i.sweep = m_.word(o + 0x20) != 0;
 	i.arp = m_.arpeggio_table(m_.byte(o + 0x1C));
 	return i;
 }
@@ -210,21 +214,17 @@ bool JTReplayer::start(int song) {
 		return false;
 	const int64_t e = m_.song_entry(song);
 	speed_ = m_.byte(e + 17) + 2;  // ticks per duration unit
+	voices_ = std::min(4, m_.byte(e + 16) / 4 + 1);
 	for (int n = 0; n < 4; n++) {
 		Voice &v = v_[n];
 		v = Voice();
 		v.arp = m_.arpeggio_table(0);
-		for (int64_t o = m_.ptr(e + 4 * n);; o++) {
-			const uint8_t b = m_.byte(o);
-			if (b == 0xFF || (b == 0xFE && m_.rest_bytes())) {
-				v.stops = b == 0xFE;
-				break;
-			}
-			v.order.push_back(b);
-		}
+		v.list = m_.ptr(e + 4 * n);
+		v.cur = m_.word(m_.voice_record(n) + 0xE);  // the period the voice last set
 	}
 	t_ = 0;
 	stopped_ = false;
+	sweep_toggle_ = true;
 	loop_tick_ = restart_tick_ = first_return_ = -1;
 	std::fill(vols_, vols_ + 4, 0);
 	std::fill(pers_, pers_ + 4, 0);
@@ -242,47 +242,58 @@ bool JTReplayer::read_entry(Voice &v, Entry &e) {
 	while (v.pattern < 0 || m_.byte(v.pattern) == 0xFF) {
 		if (++empty > kMaxEmptyPatterns)
 			return false;
-		if (v.pos >= v.order.size()) {
-			if (v.stops)
-				return false;
-			// Any voice reaching its list's end sends all four lists back to their loop positions.
+		const uint8_t b = m_.byte(v.list + v.pos);
+		if (b == 0xFE)
+			return false;
+		if (b == 0xFF) {
+			// Any voice reaching its list's end sends all four lists back to their loop positions,
+			// which count bytes from the list's start (past a short list's end, too). A voice in the
+			// middle of a pattern carries on at the same offset in the pattern at its loop position.
 			if (first_return_ < 0)
 				first_return_ = t_;
-			for (int n = 0; n < 4; n++)
-				v_[n].pos = size_t(m_.loop_position(n));
+			for (int n = 0; n < 4; n++) {
+				Voice &w = v_[n];
+				w.pos = m_.loop_position(n);
+				if (&w != &v && w.pattern >= 0 && m_.byte(w.pattern) != 0xFF) {
+					while (m_.byte(w.list + w.pos) >= 0xA0 && m_.byte(w.list + w.pos) < 0xE0)
+						w.transpose = m_.byte(w.list + w.pos++) - 0xC0;
+					const int64_t start = m_.pattern(m_.byte(w.list + w.pos++));
+					w.pattern = start + (w.pattern - w.pattern_start);
+					w.pattern_start = start;
+				}
+			}
+			continue;
 		}
 		const int n = int(&v - v_);
-		if (v.pos == size_t(m_.loop_position(n)))
+		if (v.pos == m_.loop_position(n))
 			at_loop_[n] = true;
-		while (v.pos < v.order.size() && v.order[v.pos] >= 0xA0 && v.order[v.pos] < 0xE0)
-			v.transpose = v.order[v.pos++] - 0xC0;  // $C0 = none
-		if (v.pos >= v.order.size())
+		while (m_.byte(v.list + v.pos) >= 0xA0 && m_.byte(v.list + v.pos) < 0xE0)
+			v.transpose = m_.byte(v.list + v.pos++) - 0xC0;  // $C0 = none
+		const uint8_t p = m_.byte(v.list + v.pos);
+		if (p >= 0xFE)
 			continue;
-		v.pattern = m_.pattern(v.order[v.pos++]);
+		v.pos++;
+		v.pattern = v.pattern_start = m_.pattern(p);
 	}
 	int64_t o = v.pattern;
 	const uint8_t b = m_.byte(o++);
 	e = Entry();
 	e.units = (b & 0x1F) + 1;
-	if (m_.rest_bytes() && (b & 0xE0) == 0xE0) {
+	if ((b & 0xE0) == 0xE0) {
 		// An arpeggio byte (4 x table) and the note: the voice plays that table until an instrument byte.
 		e.arp = m_.arpeggio_table(m_.byte(o));
 		e.note = m_.byte(o + 1);
 		o += 2;
-	} else if (m_.rest_bytes() && (b & 0xC0) == 0xC0) {
+	} else if ((b & 0xC0) == 0xC0) {
 		e.hold = true;  // a rest byte: the note carries on
 	} else {
-		if ((b & 0xC0) == 0xC0) {
-			o++;  // Onslaught's build skips a byte
-		} else {
-			if (b & 0x80)
-				e.instrument = m_.byte(o++);
-			if (b & 0x40) {
-				e.slide = true;
-				e.slide_speed = m_.byte(o);
-				e.slide_target = m_.byte(o + 1);
-				o += 2;
-			}
+		if (b & 0x80)
+			e.instrument = m_.byte(o++);
+		if (b & 0x40) {
+			e.slide = true;
+			e.slide_speed = m_.byte(o);
+			e.slide_target = m_.byte(o + 1);
+			o += 2;
 		}
 		e.note = m_.byte(o++);
 		e.hold = (b & 0x20) != 0;
@@ -300,6 +311,7 @@ bool JTReplayer::start_note(Voice &v, bool &stop) {
 	}
 	bool quick = false;
 	int note = e.note;
+	const int8_t note_byte = int8_t(note + v.transpose);  // the slide's direction compares it signed
 	if (note >= 0) {
 		// The transpose is added to the note byte; bit 7 then starts the vibrato without its delay.
 		note = (note + v.transpose) & 0xFF;
@@ -328,12 +340,14 @@ bool JTReplayer::start_note(Voice &v, bool &stop) {
 		v.level = v.last_vol;
 		return false;
 	}
-	// A slide's direction is fixed here: up if the target's period is above the note's.
+	// A slide's direction is fixed here, from the notes: the period goes up if the target (7 bits) is
+	// below the note byte (signed: a quick note's bit 7 makes it negative). The target period is a
+	// signed word.
 	v.sliding = e.slide && e.slide_speed;
 	if (v.sliding) {
 		v.slide_speed = e.slide_speed;
-		v.slide_target = per(target);
-		v.slide_up = per(target) > per(note);
+		v.slide_target = int16_t(per(target & 0x7F));
+		v.slide_up = (target & 0x7F) < note_byte;
 	}
 	v.slide_ended = false;
 	v.cont = false;
@@ -354,28 +368,38 @@ bool JTReplayer::start_note(Voice &v, bool &stop) {
 	v.quick_vib = quick;
 	v.level = 0;
 	v.attacking = true;
-	v.cur = per(note);
+	if (m_.byte(v.arp + 1) != 0xFE)  // a table that starts with $FE: the period stays as it was
+		v.cur = per(note);
+	v.sweep = 0;
 	v.vib_dir = 1;
 	v.vib_count = v.instr.vib_depth >> 1;  // the first swing lasts depth/2 + 1 ticks, the others depth + 1
 	v.arp_pos = 0;
-	// A slide whose first step would already end it doesn't happen at all.
-	if (v.sliding && (v.slide_up ? v.cur + v.slide_speed > v.slide_target : v.cur - v.slide_speed <= v.slide_target))
-		v.sliding = false;
+	// Onslaught's build: a slide whose first step would already end it doesn't happen at all (on the
+	// tick it would have taken, the vibrato steps but its counter stays).
+	v.vib_hold = false;
+	if (m_.onslaught() && v.sliding) {
+		const int p = int16_t(v.cur);
+		if (v.slide_up ? p + v.slide_speed > v.slide_target : p - v.slide_speed <= v.slide_target) {
+			v.sliding = false;
+			v.vib_hold = true;
+		}
+	}
 	return true;
 }
 
+// The level is a signed word: the attack compares it with the peak as unsigned, the rest as signed.
 void JTReplayer::envelope_step(Voice &v) {
 	const Instrument &i = v.instr;
 	if (v.attacking) {
-		v.level += i.attack;
-		if (v.level > i.peak) {
-			v.level = i.peak;
+		v.level = int16_t(v.level + i.attack);
+		if (uint16_t(v.level) > uint16_t(i.peak)) {
+			v.level = int16_t(i.peak);
 			v.attacking = false;
 		}
 	} else if (v.level < i.sustain) {
 		v.level = i.sustain;
 	} else if (v.level > i.sustain) {
-		v.level = std::max(v.level - i.decay, i.sustain);
+		v.level = std::max<int>(int16_t(v.level - i.decay), i.sustain);
 	}
 }
 
@@ -383,12 +407,12 @@ int JTReplayer::volume(Voice &v) {
 	if (!v.has_instrument)
 		return 0;
 	const Instrument &i = v.instr;
-	if (v.resting || (i.gate && v.k > i.gate)) {
-		v.level -= i.release;
-		return std::max(0, v.level);
+	// Released (and no envelope step): a hold or rest, past the gate time, and from the note's last tick
+	// (past it only after Onslaught's $FE).
+	if (v.resting || (i.gate && v.k > 0 && v.k > i.gate) || v.k >= v.dur - 1) {
+		v.level = std::max(0, int(int16_t(v.level - i.release)));  // below 0: 0
+		return v.level;
 	}
-	if (v.k == v.dur - 1)  // the note's last tick: the release, no envelope step
-		return std::max(0, v.level - i.release);
 	if (v.k % 2 == 0)
 		envelope_step(v);
 	return v.level;
@@ -404,18 +428,23 @@ bool JTReplayer::arpeggio_step(Voice &v) {
 	if (m_.byte(v.arp + v.arp_pos) == 0xFF)
 		v.arp_pos = m_.byte(v.arp);
 	const int o = m_.byte(v.arp + v.arp_pos);
-	v.cur = per(o & 0x80 ? o & 0x7F : v.note + o);  // bit 7: a fixed note
+	v.cur = per((o & 0x80 ? o : v.note + o) & 0x7F);  // bit 7: a fixed note
 	return false;
 }
 
 int JTReplayer::vibrato(Voice &v, bool active) {
 	const Instrument &i = v.instr;
+	const bool hold = v.vib_hold && active;  // only on the first tick that moves
+	if (active)
+		v.vib_hold = false;
 	// Delay 0 = no vibrato, except on a quick note, which has it from tick 1.
 	if ((!i.vib_delay && !v.quick_vib) || v.age <= (v.quick_vib ? 0 : i.vib_delay))
 		return 0;
 	if (v.sliding || v.slide_ended || (v.k == 0 && !v.cont))
 		return 0;
 	const int step = active ? v.vib_dir * i.vib_step : 0;
+	if (hold)
+		return step;
 	if (v.vib_count == 0) {
 		v.vib_dir = -v.vib_dir;
 		v.vib_count = i.vib_depth;
@@ -432,13 +461,15 @@ int JTReplayer::period_now(Voice &v) {
 	const bool ended = arpeggio_step(v);
 	const bool active = ended && (v.k > 0 || v.cont);  // nothing moves on the tick an entry is read
 	if (v.sliding && active) {
-		int p = v.cur;
+		// Words, compared as signed.
+		const int p0 = int16_t(v.cur);
+		int p;
 		bool done;
 		if (v.slide_up) {
-			p += v.slide_speed;
+			p = int16_t(p0 + v.slide_speed);
 			done = p > v.slide_target;  // landing on it exactly doesn't end it yet
 		} else {
-			p -= v.slide_speed;
+			p = int16_t(p0 - v.slide_speed);
 			done = p <= v.slide_target;
 		}
 		if (done) {
@@ -454,6 +485,8 @@ int JTReplayer::period_now(Voice &v) {
 
 void JTReplayer::registers(std::vector<Write> &out) const {
 	for (int n = 3; n >= 0; n--) {
+		if (n >= voices_ && !m_.onslaught())
+			continue;  // a voice the song doesn't play: only Onslaught's build writes it
 		out.push_back({uint8_t(n), Reg::PER, uint32_t(pers_[n])});
 		out.push_back({uint8_t(n), Reg::VOL, uint32_t(vols_[n])});
 		out.push_back({uint8_t(n), Reg::DMA_ON, 0});
@@ -463,6 +496,12 @@ void JTReplayer::registers(std::vector<Write> &out) const {
 void JTReplayer::update(std::vector<Write> &out) {
 	for (int n = 3; n >= 0; n--) {
 		Voice &v = v_[n];
+		if (n >= voices_) {
+			pers_[n] = v.cur & 0xFFFF;
+			vols_[n] = 0;
+			continue;
+		}
+		const size_t first = out.size();  // the sweep's write comes before the repeat's
 		if (started_[n]) {
 			out.push_back({uint8_t(n), Reg::LC, v.instr.repeat});
 			out.push_back({uint8_t(n), Reg::LEN, uint32_t(v.instr.replen)});
@@ -477,7 +516,17 @@ void JTReplayer::update(std::vector<Write> &out) {
 				out.push_back({uint8_t(n), Reg::LEN, uint32_t(v.instr.length)});
 				started_[n] = true;
 			} else if (stop) {
-				stopped_ = true;
+				if (!m_.onslaught()) {
+					stopped_ = true;
+					return;
+				}
+				// Onslaught's build: the rest of the tick is skipped (this voice and the ones after it
+				// only count the tick, so the ones whose entry was due never read another); the song goes on.
+				all_off_ = true;
+				for (int m = n; m >= 0; m--) {
+					v_[m].k++;
+					v_[m].age++;
+				}
 				return;
 			} else if (v.cont) {
 				v.age++;  // a rest byte's first tick counts towards the vibrato delay
@@ -486,8 +535,17 @@ void JTReplayer::update(std::vector<Write> &out) {
 			v.k++;
 			v.age++;
 		}
+		if (n == 0) {  // voice 0: a note sets the sweep toggle, a hold keeps it, anything else flips it
+			if (started_[0])
+				sweep_toggle_ = true;
+			else if (!ending || v.cont)
+				sweep_toggle_ = !sweep_toggle_;
+		}
+		if (!ending && v.instr.sweep && sweep_toggle_ == (n == 0))
+			out.insert(out.begin() + std::ptrdiff_t(first), {uint8_t(n), Reg::LC, v.instr.start + v.sweep++});
 		// Written at the start of the next tick (immediate builds: at the end of this one).
-		vols_[n] = v.last_vol = volume(v);
+		v.last_vol = volume(v);
+		vols_[n] = v.last_vol & 0xFFFF;  // written as a word
 		pers_[n] = period_now(v) & 0xFFFF;
 	}
 }
@@ -502,9 +560,10 @@ void JTReplayer::tick(std::vector<Write> &out) {
 	if (!immediate)
 		registers(out);  // the values computed on the previous tick
 	const size_t before = out.size();
+	all_off_ = false;
 	update(out);
-	if (stopped_) {
-		// A voice reached an $FE: all four voices off, and nothing is written afterwards.
+	if (stopped_ || all_off_) {
+		// A voice reached an $FE: all four voices off (and, but in Onslaught's build, nothing is written afterwards).
 		out.resize(before);
 		for (int n = 0; n < 4; n++)
 			out.push_back({uint8_t(n), Reg::DMA_OFF, 0});
